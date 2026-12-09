@@ -237,13 +237,13 @@ window.BoxfitWorkout = (() => {
             </button>
             <label class="set-input-wrap">
               <span>kg</span>
-              <input class="set-num-input" type="number" step="0.5" min="0" value="${s.weight}" onchange="BoxfitWorkout.updateSetField('${ex.id}', ${idx}, 'weight', this.value)" />
+              <input class="set-num-input" type="number" step="0.5" min="0" value="${s.weight}" oninput="BoxfitWorkout.updateSetField('${ex.id}', ${idx}, 'weight', this.value)" />
             </label>
             <label class="set-input-wrap">
               <span>reps</span>
-              <input class="set-num-input" type="number" step="1" min="1" value="${s.reps}" onchange="BoxfitWorkout.updateSetField('${ex.id}', ${idx}, 'reps', this.value)" />
+              <input class="set-num-input" type="number" step="1" min="1" value="${s.reps}" oninput="BoxfitWorkout.updateSetField('${ex.id}', ${idx}, 'reps', this.value)" />
             </label>
-            <span style="font-size:11px; color:var(--text-muted); font-variant-numeric:tabular-nums;">
+            <span id="set-vol-${ex.id}-${idx}" style="font-size:11px; color:var(--text-muted); font-variant-numeric:tabular-nums;">
               ${Math.round((s.weight * s.reps) * 10) / 10} kg
             </span>
           </div>
@@ -253,7 +253,7 @@ window.BoxfitWorkout = (() => {
       return `
         <article class="exercise-card ${allDone ? 'completed' : ''} ${showTFCC && ex.tfcc ? 'tfcc-focus' : ''}">
           <div class="ex-top">
-            <div>
+            <div style="min-width:0; flex:1 1 220px;">
               <div class="ex-name">${escapeHtml(ex.name)}</div>
               <div class="ex-tags">
                 <span class="badge badge-orange">${ex.sets} series × ${escapeHtml(ex.reps)}</span>
@@ -263,7 +263,12 @@ window.BoxfitWorkout = (() => {
                 ${allDone ? '<span class="badge badge-lime">✓ Completado</span>' : ''}
               </div>
             </div>
-            <button type="button" class="btn btn-sm" onclick="BoxfitTimer.start(${ex.rest})">⏱ ${ex.rest}s</button>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" onclick="BoxfitTimer.start(${ex.rest})">⏱ ${ex.rest}s</button>
+              <button type="button" class="btn btn-sm ${allDone ? 'btn-lime' : 'btn-primary'}" onclick="BoxfitWorkout.completeAllSets('${ex.id}')">
+                ${allDone ? '✓ Todo Hecho' : '✓ Completar'}
+              </button>
+            </div>
           </div>
 
           <div class="ex-note">💡 <strong>Nota técnica:</strong> ${escapeHtml(ex.note)}</div>
@@ -272,7 +277,7 @@ window.BoxfitWorkout = (() => {
             <span>
               ${prog.last ? `Última marca: <strong>${prog.last.weight} kg × ${prog.last.reps}</strong> (1RM est: ${prog.last.estimated1RM || computeEpley1RM(prog.last.weight, prog.last.reps)} kg)` : 'Sin marca previa registrada'}
             </span>
-            <span>Volumen hoy: <strong>${Math.round(exVolume * 10) / 10} kg</strong> · PR: <strong>${prog.bestWeight || '--'} kg</strong></span>
+            <span>Volumen hoy: <strong id="ex-vol-${ex.id}">${Math.round(exVolume * 10) / 10} kg</strong> · PR: <strong>${prog.bestWeight || '--'} kg</strong></span>
           </div>
 
           <div class="sets-table">${setRowsHtml}</div>
@@ -383,7 +388,38 @@ window.BoxfitWorkout = (() => {
 
     recalcSession(state, sess, wDay);
     window.BoxfitStorage.saveState(state);
+
+    // Update volume labels in-place without destroying DOM elements under the user's finger
+    const s = sess.sets[exId][setIdx];
+    const setVolEl = document.getElementById(`set-vol-${exId}-${setIdx}`);
+    if (setVolEl) setVolEl.textContent = `${Math.round((s.weight * s.reps) * 10) / 10} kg`;
+    const exVol = sess.sets[exId].reduce((acc, item) => item && item.done ? acc + (item.weight * item.reps) : acc, 0);
+    const exVolEl = document.getElementById(`ex-vol-${exId}`);
+    if (exVolEl) exVolEl.textContent = `${Math.round(exVol * 10) / 10} kg`;
+    const volPill = document.getElementById('workout-volume-pill');
+    if (volPill) volPill.textContent = `🏋️ Volumen: ${sess.totalVolume.toLocaleString('es-ES')} kg`;
+  }
+
+  function completeAllSets(exId) {
+    const state = window.BoxfitApp.getState();
+    const iso = todayISO();
+    const wDay = WORKOUT_PLAN.find(w => w.id === state.selectedWorkoutId) || WORKOUT_PLAN[0];
+    const sess = getOrCreateSession(state, iso, wDay, true);
+    const ex = wDay.exercises.find(e => e.id === exId);
+    if (!ex) return;
+
+    if (!Array.isArray(sess.sets[exId]) || sess.sets[exId].length !== ex.sets) {
+      const defW = state.weights[ex.id] ?? ex.defaultWeight;
+      const defR = state.maxReps[ex.id] ?? ex.defaultReps;
+      sess.sets[exId] = Array.from({ length: ex.sets }, () => ({ done: false, weight: defW, reps: defR }));
+    }
+
+    const allDone = sess.sets[exId].every(s => s && s.done);
+    sess.sets[exId].forEach(s => { s.done = !allDone; });
+    recalcSession(state, sess, wDay);
+    window.BoxfitStorage.saveState(state);
     window.BoxfitApp.renderAll();
+    window.BoxfitApp.showToast(!allDone ? `✓ ${ex.name} completado` : `Series desmarcadas`);
   }
 
   function saveExerciseNote(exId, val) {
@@ -510,6 +546,7 @@ window.BoxfitWorkout = (() => {
     selectDay,
     toggleSet,
     updateSetField,
+    completeAllSets,
     saveExerciseNote,
     logExerciseSession,
     resetCurrentDay,

@@ -555,14 +555,37 @@ window.BoxfitStorage = (() => {
     await idbDeletePhoto(id);
   }
 
-  function saveState(state) {
+  function pruneOldBackups() {
     try {
-      state.schemaVersion = SCHEMA_VERSION;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const toRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('boxfit_tfcc_backup_pre_')) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach(k => localStorage.removeItem(k));
+    } catch {}
+  }
+
+  function saveState(state) {
+    state.schemaVersion = SCHEMA_VERSION;
+    const payload = JSON.stringify(state);
+    try {
+      localStorage.setItem(STORAGE_KEY, payload);
       return true;
     } catch (e) {
-      console.error('Error guardando estado:', e);
-      return false;
+      pruneOldBackups();
+      try {
+        localStorage.setItem(STORAGE_KEY, payload);
+        return true;
+      } catch (e2) {
+        console.error('Error guardando estado:', e2);
+        if (window.BoxfitApp?.showToast) {
+          window.BoxfitApp.showToast('⚠️ Error al guardar: almacenamiento del navegador lleno');
+        }
+        return false;
+      }
     }
   }
 
