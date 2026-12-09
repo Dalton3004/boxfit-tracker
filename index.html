@@ -284,6 +284,45 @@
     @media (max-width: 640px) { .matrix-grid { grid-template-columns: repeat(4, 1fr); } }
     .matrix-cell { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 8px; text-align: center; }
 
+    /* Exercise Picker (No Dropdown) */
+    .prog-days-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px;
+    }
+    @media (max-width: 820px) { .prog-days-grid { grid-template-columns: 1fr; } }
+    .prog-day-group {
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px;
+    }
+    .prog-day-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+    .prog-day-badge {
+      font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: var(--accent-orange);
+    }
+    .prog-day-title { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+    .prog-ex-list { display: flex; flex-direction: column; gap: 6px; }
+    .prog-ex-btn {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+      background: var(--bg-input); color: var(--text-primary); font-size: 13px; font-weight: 600;
+      text-align: left; cursor: pointer; transition: all 0.15s ease;
+    }
+    .prog-ex-btn:hover { border-color: var(--border-strong); background: var(--bg-card-hover); }
+    .prog-ex-btn.active {
+      border-color: var(--accent-orange); background: rgba(255, 107, 44, 0.16); color: #fff;
+      box-shadow: 0 0 0 1px rgba(255, 107, 44, 0.35);
+    }
+    .prog-ex-meta {
+      font-size: 11px; font-weight: 700; color: var(--accent-lime); white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .prog-selected-banner {
+      background: var(--bg-input); border: 1px solid var(--border-strong); border-left: 4px solid var(--accent-orange);
+      border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 13px;
+    }
+
     .chart-box { background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; width: 100%; overflow: hidden; }
     .chart-svg { width: 100%; height: 190px; display: block; }
     .history-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: 92px; overflow-y: auto; }
@@ -602,41 +641,38 @@
         </div>
       </div>
 
-      <div class="grid-2 mb-16">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <div class="card-title">⚖️ Evolución de Peso Corporal</div>
-              <div class="card-subtitle">Registra tu peso en ayunas para ver la tendencia</div>
-            </div>
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">⚖️ Evolución de Peso Corporal</div>
+            <div class="card-subtitle">Registra tu peso en ayunas para ver la tendencia</div>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-            <input type="number" step="0.1" min="30" id="bw-input" class="input-inline" style="width:110px;" placeholder="Ej. 74.5 kg" />
-            <input type="date" id="bw-date" class="input-inline" />
-            <button class="btn btn-primary btn-sm" onclick="addBodyweightLog()">+ Registrar Peso</button>
-          </div>
-          <div class="chart-box" id="bw-chart-box"></div>
-          <div class="history-pills" id="bw-history-pills"></div>
         </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <input type="number" step="0.1" min="30" id="bw-input" class="input-inline" style="width:110px;" placeholder="Ej. 74.5 kg" />
+          <input type="date" id="bw-date" class="input-inline" />
+          <button class="btn btn-primary btn-sm" onclick="addBodyweightLog()">+ Registrar Peso</button>
+        </div>
+        <div class="chart-box" id="bw-chart-box"></div>
+        <div class="history-pills" id="bw-history-pills"></div>
+      </div>
 
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <div class="card-title">🏋️ Progreso en Pesos de Trabajo &amp; Reps</div>
-              <div class="card-subtitle">Usa "💾 Registrar" en tu rutina o añade una marca aquí</div>
-            </div>
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🏋️ Progreso en Pesos de Trabajo &amp; Reps</div>
+            <div class="card-subtitle">Toca cualquier ejercicio de tu rutina para ver su gráfica o registrar una nueva marca</div>
           </div>
-          <div style="margin-bottom:10px;">
-            <select id="prog-ex-select" class="input-inline" style="width:100%;" onchange="renderExerciseChart()"></select>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-            <input type="number" step="0.5" min="0" id="prog-ex-weight" class="input-inline" style="width:95px;" placeholder="Peso kg" />
-            <input type="number" step="1" min="1" id="prog-ex-reps" class="input-inline" style="width:95px;" placeholder="Máx Reps" />
-            <button class="btn btn-lime btn-sm" onclick="quickLogExerciseFromProgress()">+ Guardar Marca</button>
-          </div>
-          <div class="chart-box" id="ex-chart-box"></div>
-          <div class="history-pills" id="ex-history-pills"></div>
         </div>
+        <div id="prog-ex-picker" class="prog-days-grid"></div>
+        <div id="prog-selected-banner" class="prog-selected-banner"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <input type="number" step="0.5" min="0" id="prog-ex-weight" class="input-inline" style="width:110px;" placeholder="Peso kg" />
+          <input type="number" step="1" min="1" id="prog-ex-reps" class="input-inline" style="width:110px;" placeholder="Máx Reps" />
+          <button class="btn btn-lime btn-sm" onclick="quickLogExerciseFromProgress()">+ Guardar Marca</button>
+        </div>
+        <div class="chart-box" id="ex-chart-box"></div>
+        <div class="history-pills" id="ex-history-pills"></div>
       </div>
 
       <div class="card mb-16">
@@ -1709,18 +1745,43 @@
     }
 
     function renderExerciseSelect() {
-      const sel = document.getElementById('prog-ex-select');
-      if (!sel) return;
-      const allEx = WORKOUT_PLAN.flatMap(w => w.exercises.map(ex => ({ ...ex, dayLabel: w.dayLabel })));
-      sel.innerHTML = allEx.map(ex => `
-        <option value="${ex.id}" ${state.selectedProgExId === ex.id ? 'selected' : ''}>
-          ${ex.dayLabel} — ${ex.name}
-        </option>
+      const picker = document.getElementById('prog-ex-picker');
+      if (!picker) return;
+      const selectedId = state.selectedProgExId || WORKOUT_PLAN[0].exercises[0].id;
+      picker.innerHTML = WORKOUT_PLAN.map(w => `
+        <div class="prog-day-group">
+          <div class="prog-day-header">
+            <span class="prog-day-badge">${w.dayLabel}</span>
+            <span class="prog-day-title">${w.title}</span>
+          </div>
+          <div class="prog-ex-list">
+            ${w.exercises.map(ex => {
+              const hist = state.exerciseHistory[ex.id] || [];
+              const last = hist.length ? hist[hist.length - 1] : null;
+              const curW = last ? last.weight : (state.weights[ex.id] ?? ex.defaultWeight);
+              const curR = last ? last.reps : (state.maxReps[ex.id] ?? ex.defaultReps);
+              const isActive = selectedId === ex.id;
+              return `
+                <button type="button" class="prog-ex-btn ${isActive ? 'active' : ''}" onclick="selectProgExercise('${ex.id}')">
+                  <span>${ex.name}</span>
+                  <span class="prog-ex-meta">${curW} kg × ${curR}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
       `).join('');
     }
 
+    function selectProgExercise(exId) {
+      state.selectedProgExId = exId;
+      saveState();
+      renderExerciseSelect();
+      renderExerciseChart();
+    }
+
     function quickLogExerciseFromProgress() {
-      const exId = document.getElementById('prog-ex-select').value;
+      const exId = state.selectedProgExId || WORKOUT_PLAN[0].exercises[0].id;
       const w = parseFloat(document.getElementById('prog-ex-weight').value);
       const r = parseInt(document.getElementById('prog-ex-reps').value, 10);
       if (isNaN(w) || isNaN(r) || r <= 0) {
@@ -1742,15 +1803,37 @@
       if (!Array.isArray(state.exerciseHistory[exId])) return;
       state.exerciseHistory[exId].splice(idx, 1);
       saveState();
+      renderExerciseSelect();
       renderExerciseChart();
     }
 
     function renderExerciseChart() {
-      const sel = document.getElementById('prog-ex-select');
-      if (!sel) return;
-      const exId = sel.value || state.selectedProgExId;
+      const exId = state.selectedProgExId || WORKOUT_PLAN[0].exercises[0].id;
       state.selectedProgExId = exId;
-      saveState();
+
+      let selectedEx = null;
+      let selectedDayLabel = '';
+      for (const w of WORKOUT_PLAN) {
+        const found = w.exercises.find(e => e.id === exId);
+        if (found) {
+          selectedEx = found;
+          selectedDayLabel = w.dayLabel;
+          break;
+        }
+      }
+
+      const banner = document.getElementById('prog-selected-banner');
+      if (banner && selectedEx) {
+        const curW = state.weights[exId] ?? selectedEx.defaultWeight;
+        const curR = state.maxReps[exId] ?? selectedEx.defaultReps;
+        banner.innerHTML = `
+          <div>
+            <span style="color:var(--accent-orange); font-weight:800;">${selectedDayLabel}</span> ·
+            <strong>${selectedEx.name}</strong>
+          </div>
+          <span class="badge badge-lime">Actual: ${curW} kg × ${curR} reps</span>
+        `;
+      }
 
       const list = state.exerciseHistory[exId] || [];
       const points = list.map(item => ({ val: item.weight, label: item.date.slice(5) }));
