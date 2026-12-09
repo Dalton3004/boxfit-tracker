@@ -6,9 +6,9 @@ window.BoxfitStorage = (() => {
     todayISO, getWeekDatesISO, getISOWeekKey, uid
   } = window.BoxfitData;
 
-  const SCHEMA_VERSION = 4;
-  const STORAGE_KEY = 'boxfit_tfcc_tracker_v4';
-  const LEGACY_KEYS = ['boxfit_tfcc_tracker_v3', 'boxfit_tfcc_tracker_v2', 'boxfit_tfcc_tracker_v1'];
+  const SCHEMA_VERSION = 5;
+  const STORAGE_KEY = 'boxfit_tfcc_tracker_v5';
+  const LEGACY_KEYS = ['boxfit_tfcc_tracker_v4', 'boxfit_tfcc_tracker_v3', 'boxfit_tfcc_tracker_v2', 'boxfit_tfcc_tracker_v1'];
   const IDB_NAME = 'boxfit_tracker_db';
   const IDB_VERSION = 1;
   const PHOTO_STORE = 'physique_photos';
@@ -140,9 +140,26 @@ window.BoxfitStorage = (() => {
       exerciseHistory,
       exerciseNotes,
       bodyweightLogs: [],
+      bodyMeasurements: [],
       customMeals,
       cheatLimit: 2,
       cheatMeals: [],
+      nutritionProfile: {
+        age: null,
+        heightCm: null,
+        weightKg: null,
+        activityLevel: 'moderate',
+        trainFreq: 4,
+        calculated: false,
+        targets: {
+          kcal: 2400,
+          protein: 160,
+          carbs: 260,
+          fats: 70,
+          fiber: 30,
+          waterLiters: 2.5
+        }
+      },
       tfccConfig: { ...TFCC_DEFAULTS },
       meta: {
         createdAt: Date.now(),
@@ -157,6 +174,10 @@ window.BoxfitStorage = (() => {
       state.dailyLogs[isoDate] = {
         steps: 0,
         meals: { desayuno: false, post_entreno: false },
+        waterMl: 0,
+        fiberBonus: 0,
+        postureDone: {},
+        postureHabits: {},
         note: '',
         workoutsCompleted: []
       };
@@ -165,6 +186,10 @@ window.BoxfitStorage = (() => {
     if (!log.meals) log.meals = { desayuno: false, post_entreno: false };
     if (!Array.isArray(log.workoutsCompleted)) log.workoutsCompleted = [];
     if (typeof log.steps !== 'number' || isNaN(log.steps)) log.steps = 0;
+    if (typeof log.waterMl !== 'number' || isNaN(log.waterMl)) log.waterMl = 0;
+    if (typeof log.fiberBonus !== 'number' || isNaN(log.fiberBonus)) log.fiberBonus = 0;
+    if (!log.postureDone || typeof log.postureDone !== 'object') log.postureDone = {};
+    if (!log.postureHabits || typeof log.postureHabits !== 'object') log.postureHabits = {};
     if (typeof log.note !== 'string') log.note = '';
     return log;
   }
@@ -176,19 +201,21 @@ window.BoxfitStorage = (() => {
   }
 
   function sanitizeMealObj(obj, fallback) {
-    const base = fallback || { dish: 'Plato personalizado', macros: '', kcal: 450, protein: 30, carbs: 50, fats: 12 };
+    const base = fallback || { dish: 'Plato personalizado', macros: '', kcal: 450, protein: 30, carbs: 50, fats: 12, fiber: 5 };
     if (!obj || typeof obj !== 'object') return { ...base };
     const kcal = Number.isFinite(Number(obj.kcal)) ? Number(obj.kcal) : base.kcal;
     const protein = Number.isFinite(Number(obj.protein)) ? Number(obj.protein) : base.protein;
     const carbs = Number.isFinite(Number(obj.carbs)) ? Number(obj.carbs) : base.carbs;
     const fats = Number.isFinite(Number(obj.fats)) ? Number(obj.fats) : base.fats;
+    const fiber = Number.isFinite(Number(obj.fiber)) ? Number(obj.fiber) : (base.fiber || 5);
     return {
       dish: typeof obj.dish === 'string' && obj.dish.trim() ? obj.dish.trim() : base.dish,
       macros: typeof obj.macros === 'string' && obj.macros.trim() ? obj.macros.trim() : `~${protein}g P · ${kcal} kcal`,
       kcal,
       protein,
       carbs,
-      fats
+      fats,
+      fiber
     };
   }
 
@@ -211,6 +238,22 @@ window.BoxfitStorage = (() => {
       tfccConfig: { ...TFCC_DEFAULTS, ...(rawObj.tfccConfig || {}) },
       meta: { ...def.meta, ...(rawObj.meta || {}) }
     };
+
+    if (rawObj.nutritionProfile && typeof rawObj.nutritionProfile === 'object') {
+      const np = rawObj.nutritionProfile;
+      state.nutritionProfile = {
+        age: np.age ? parseInt(np.age, 10) : null,
+        heightCm: np.heightCm ? parseFloat(np.heightCm) : null,
+        weightKg: np.weightKg ? parseFloat(np.weightKg) : null,
+        activityLevel: np.activityLevel || 'moderate',
+        trainFreq: parseInt(np.trainFreq, 10) || 4,
+        calculated: !!np.calculated,
+        targets: {
+          ...def.nutritionProfile.targets,
+          ...(np.targets || {})
+        }
+      };
+    }
 
     if (rawObj.weights && typeof rawObj.weights === 'object') {
       Object.keys(def.weights).forEach(exId => {
@@ -268,6 +311,19 @@ window.BoxfitStorage = (() => {
         .sort((a, b) => a.date.localeCompare(b.date));
     }
 
+    if (Array.isArray(rawObj.bodyMeasurements)) {
+      state.bodyMeasurements = rawObj.bodyMeasurements
+        .filter(m => m && /^\d{4}-\d{2}-\d{2}$/.test(m.date))
+        .map(m => ({
+          id: m.id || uid('meas'),
+          date: m.date,
+          waist: m.waist ? Math.round(parseFloat(m.waist) * 10) / 10 : null,
+          chest: m.chest ? Math.round(parseFloat(m.chest) * 10) / 10 : null,
+          arms: m.arms ? Math.round(parseFloat(m.arms) * 10) / 10 : null
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+    }
+
     if (Array.isArray(rawObj.cheatMeals)) {
       state.cheatMeals = rawObj.cheatMeals
         .filter(c => c && /^\d{4}-\d{2}-\d{2}$/.test(c.date))
@@ -298,6 +354,10 @@ window.BoxfitStorage = (() => {
             desayuno: !!(log.meals?.desayuno),
             post_entreno: !!(log.meals?.post_entreno)
           },
+          waterMl: Math.max(0, parseInt(log.waterMl, 10) || 0),
+          fiberBonus: Math.max(0, parseInt(log.fiberBonus, 10) || 0),
+          postureDone: log.postureDone && typeof log.postureDone === 'object' ? log.postureDone : {},
+          postureHabits: log.postureHabits && typeof log.postureHabits === 'object' ? log.postureHabits : {},
           note: typeof log.note === 'string' ? log.note : '',
           workoutsCompleted: Array.isArray(log.workoutsCompleted) ? log.workoutsCompleted : []
         };
@@ -315,18 +375,21 @@ window.BoxfitStorage = (() => {
   }
 
   function migrateFromLegacy(legacyRaw, legacyKey) {
-    // 1. Backup raw legacy payload before touching anything
     try {
-      const backupKey = `boxfit_tfcc_backup_pre_v4_${Date.now()}`;
-      if (!localStorage.getItem('boxfit_tfcc_backup_done')) {
-        localStorage.setItem(backupKey, legacyRaw);
-        localStorage.setItem('boxfit_tfcc_backup_done', backupKey);
-      }
-    } catch {
-      // Continue even if storage is tight; never wipe legacy key
-    }
+      const backupKey = `boxfit_tfcc_backup_pre_v5_${Date.now()}`;
+      localStorage.setItem(backupKey, legacyRaw);
+      localStorage.setItem('boxfit_tfcc_backup_done', backupKey);
+    } catch {}
 
     const parsed = JSON.parse(legacyRaw);
+
+    // If upgrading from v4 directly, normalize and preserve everything
+    if (legacyKey === 'boxfit_tfcc_tracker_v4' && parsed.schemaVersion === 4) {
+      const upgraded = validateAndNormalizeState(parsed);
+      upgraded.meta.migratedFrom = legacyKey;
+      return upgraded;
+    }
+
     const state = createDefaultState();
     state.meta.migratedFrom = legacyKey;
 
@@ -336,7 +399,6 @@ window.BoxfitStorage = (() => {
     if (parsed.selectedProgExId) state.selectedProgExId = parsed.selectedProgExId;
     if (parsed.stepsGoal) state.stepsGoal = parseInt(parsed.stepsGoal, 10) || 9000;
     if (parsed.cheatLimit) state.cheatLimit = parseInt(parsed.cheatLimit, 10) || 2;
-
     if (parsed.weights) Object.assign(state.weights, parsed.weights);
     if (parsed.maxReps) Object.assign(state.maxReps, parsed.maxReps);
 
@@ -384,7 +446,6 @@ window.BoxfitStorage = (() => {
       }
     });
 
-    // Migrate weekday-keyed steps & mealsDone to current week's real YYYY-MM-DD dates
     const weekDates = getWeekDatesISO(todayISO());
     weekDates.forEach(wd => {
       const stepsVal = parsed.steps?.[wd.id] || 0;
@@ -397,14 +458,11 @@ window.BoxfitStorage = (() => {
       }
     });
 
-    // Migrate historical calendarLog[isoDate]
     if (parsed.calendarLog && typeof parsed.calendarLog === 'object') {
       Object.entries(parsed.calendarLog).forEach(([iso, cal]) => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !cal) return;
         const log = ensureDailyLog(state, iso);
-        if (typeof cal.steps === 'number' && cal.steps > log.steps) {
-          log.steps = cal.steps;
-        }
+        if (typeof cal.steps === 'number' && cal.steps > log.steps) log.steps = cal.steps;
         if (typeof cal.mealsDone === 'number' && cal.mealsDone > 0 && !log.meals.desayuno && !log.meals.post_entreno) {
           if (cal.mealsDone >= 1) log.meals.desayuno = true;
           if (cal.mealsDone >= 2) log.meals.post_entreno = true;
@@ -417,49 +475,6 @@ window.BoxfitStorage = (() => {
       });
     }
 
-    // Migrate completedSets into today's workout session if any sets are marked done
-    if (parsed.completedSets && typeof parsed.completedSets === 'object') {
-      const today = todayISO();
-      WORKOUT_PLAN.forEach(w => {
-        const hasDone = w.exercises.some(ex => Array.isArray(parsed.completedSets[ex.id]) && parsed.completedSets[ex.id].some(Boolean));
-        if (hasDone) {
-          const sessKey = `${today}__${w.id}`;
-          const setsMap = {};
-          let totalSets = 0, completedSets = 0, totalVolume = 0;
-          w.exercises.forEach(ex => {
-            const arr = parsed.completedSets[ex.id] || Array(ex.sets).fill(false);
-            const wt = state.weights[ex.id] ?? ex.defaultWeight;
-            const rp = state.maxReps[ex.id] ?? ex.defaultReps;
-            setsMap[ex.id] = Array.from({ length: ex.sets }, (_, i) => {
-              const done = !!arr[i];
-              totalSets++;
-              if (done) {
-                completedSets++;
-                totalVolume += wt * rp;
-              }
-              return { done, weight: wt, reps: rp };
-            });
-          });
-          state.workoutSessions[sessKey] = {
-            id: uid('sess'),
-            date: today,
-            workoutId: w.id,
-            dayLabel: w.dayLabel,
-            title: w.title,
-            startedAt: Date.now(),
-            updatedAt: Date.now(),
-            durationSec: 0,
-            sets: setsMap,
-            notes: {},
-            totalVolume,
-            completedSets,
-            totalSets
-          };
-        }
-      });
-    }
-
-    // Queue legacy photos for IndexedDB migration
     if (Array.isArray(parsed.physiquePhotos) && parsed.physiquePhotos.length) {
       photoCache = parsed.physiquePhotos
         .filter(p => p && p.dataUrl)
@@ -467,6 +482,8 @@ window.BoxfitStorage = (() => {
           id: p.id || uid('ph'),
           date: p.date || todayISO(),
           note: p.note || 'Registro de cambio físico',
+          category: 'physique',
+          angle: 'frontal',
           dataUrl: p.dataUrl,
           createdAt: p.createdAt || Date.now()
         }));
@@ -477,9 +494,9 @@ window.BoxfitStorage = (() => {
 
   function loadStateSync() {
     try {
-      const rawV4 = localStorage.getItem(STORAGE_KEY);
-      if (rawV4) {
-        return validateAndNormalizeState(JSON.parse(rawV4));
+      const rawV5 = localStorage.getItem(STORAGE_KEY);
+      if (rawV5) {
+        return validateAndNormalizeState(JSON.parse(rawV5));
       }
       for (const k of LEGACY_KEYS) {
         const legacyRaw = localStorage.getItem(k);
@@ -499,13 +516,10 @@ window.BoxfitStorage = (() => {
   async function initPhotos() {
     const idbPhotos = await idbGetAllPhotos();
     if (idbPhotos !== null) {
-      // If we have queued photos from legacy migration, persist them to IDB
       if (photoCache.length > 0) {
         const existingIds = new Set(idbPhotos.map(p => p.id));
         for (const p of photoCache) {
-          if (!existingIds.has(p.id)) {
-            await idbPutPhoto(p);
-          }
+          if (!existingIds.has(p.id)) await idbPutPhoto(p);
         }
         const refreshed = await idbGetAllPhotos();
         photoCache = refreshed || photoCache;
@@ -516,15 +530,18 @@ window.BoxfitStorage = (() => {
     return photoCache;
   }
 
-  function getPhotos() {
-    return photoCache;
+  function getPhotos(category = null) {
+    if (!category) return photoCache;
+    return photoCache.filter(p => (p.category || 'physique') === category);
   }
 
   async function addPhoto(photoObj) {
     const item = {
       id: photoObj.id || uid('ph'),
       date: photoObj.date || todayISO(),
-      note: photoObj.note || 'Registro de cambio físico',
+      note: photoObj.note || 'Registro de progreso',
+      category: photoObj.category || 'physique',
+      angle: photoObj.angle || 'frontal',
       dataUrl: photoObj.dataUrl,
       createdAt: photoObj.createdAt || Date.now()
     };
@@ -568,7 +585,6 @@ window.BoxfitStorage = (() => {
       throw new Error('Estructura inválida: falta el objeto "state".');
     }
     const normalized = validateAndNormalizeState(obj.state);
-    // Create safety backup of current v4 before overwriting
     const cur = localStorage.getItem(STORAGE_KEY);
     if (cur) {
       try {
@@ -581,9 +597,7 @@ window.BoxfitStorage = (() => {
       await idbClearPhotos();
       photoCache = [];
       for (const p of obj.photos) {
-        if (p && p.dataUrl) {
-          await addPhoto(p);
-        }
+        if (p && p.dataUrl) await addPhoto(p);
       }
     }
     return normalized;

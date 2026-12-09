@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#070a0f" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff6b2c'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='900' font-size='28'%3EBX%3C/text%3E%3C/svg%3E" />
-  <title>BOXFIT TRACKER — Hipertrofia Boxeo, Nutrición &amp; Progreso</title>
+  <title>BOXFIT TRACKER — Transformación Física, Postura &amp; Nutrición</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -15,7 +15,7 @@
         <div class="brand-badge">BX</div>
         <div class="brand-text">
           <h1>BOXFIT TRACKER</h1>
-          <p>Hipertrofia Boxeo · Nutrición · Calendario · Analíticas</p>
+          <p>Hipertrofia Boxeo · Postura · Recomposición · Analíticas</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -26,6 +26,7 @@
     <nav class="nav-tabs" aria-label="Navegación principal">
       <button type="button" class="nav-tab active" data-view="hoy" onclick="BoxfitApp.switchView('hoy')">🏠 Hoy</button>
       <button type="button" class="nav-tab" data-view="rutina" onclick="BoxfitApp.switchView('rutina')">🥊 Rutina</button>
+      <button type="button" class="nav-tab" data-view="postura" onclick="BoxfitApp.switchView('postura')">🧍 Postura</button>
       <button type="button" class="nav-tab" data-view="comidas" onclick="BoxfitApp.switchView('comidas')">🥩 Comidas</button>
       <button type="button" class="nav-tab" data-view="calendario" onclick="BoxfitApp.switchView('calendario')">📅 Calendario</button>
       <button type="button" class="nav-tab" data-view="progreso" onclick="BoxfitApp.switchView('progreso')">📈 Progreso</button>
@@ -47,11 +48,13 @@
         <button type="button" class="btn btn-sm btn-blue" onclick="BoxfitApp.switchView('progreso')">Ver Analíticas →</button>
       </div>
 
-      <div class="grid-3 mb-16">
+      <div class="card mb-16" id="dash-transformation-card"></div>
+
+      <div class="grid-4 mb-16">
         <div class="card card-interactive">
           <div class="card-header">
             <div>
-              <div class="card-title">🥊 Entrenamiento Hoy</div>
+              <div class="card-title">🥊 Entreno Hoy</div>
               <div class="card-subtitle" id="dash-workout-sub">Cargando...</div>
             </div>
             <div id="dash-workout-ring"></div>
@@ -61,14 +64,31 @@
           </div>
           <div class="flex-between">
             <span class="card-subtitle" id="dash-workout-sets">0 / 0 series</span>
-            <button type="button" class="btn btn-primary btn-sm" onclick="BoxfitApp.switchView('rutina')">Ir a Rutina →</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="BoxfitApp.switchView('rutina')">Rutina →</button>
           </div>
         </div>
 
         <div class="card card-interactive">
           <div class="card-header">
             <div>
-              <div class="card-title">🍽️ Adherencia Nutricional</div>
+              <div class="card-title">🧍 Postura Hoy</div>
+              <div class="card-subtitle" id="dash-posture-sub">0/6 ej. · 0/4 hábitos</div>
+            </div>
+            <div id="dash-posture-ring"></div>
+          </div>
+          <div class="progress-track mb-12">
+            <div class="progress-fill" id="dash-posture-bar" style="width: 0%; background:linear-gradient(90deg,#7c3aed,#a78bfa);"></div>
+          </div>
+          <div class="flex-between">
+            <span class="card-subtitle" id="dash-posture-meta">0 días este mes</span>
+            <button type="button" class="btn btn-sm" onclick="BoxfitApp.switchView('postura')">Postura →</button>
+          </div>
+        </div>
+
+        <div class="card card-interactive">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🍽️ Nutrición</div>
               <div class="card-subtitle" id="dash-meal-sub">0 de 2 comidas</div>
             </div>
             <div id="dash-meal-ring"></div>
@@ -78,15 +98,15 @@
           </div>
           <div class="flex-between">
             <span class="card-subtitle" id="dash-week-meal-sub">Semana: 0%</span>
-            <button type="button" class="btn btn-lime btn-sm" onclick="BoxfitApp.switchView('comidas')">Ver Menú →</button>
+            <button type="button" class="btn btn-lime btn-sm" onclick="BoxfitApp.switchView('comidas')">Menú →</button>
           </div>
         </div>
 
         <div class="card card-interactive">
           <div class="card-header">
             <div>
-              <div class="card-title">👟 Pasos Diarios (NEAT)</div>
-              <div class="card-subtitle">Meta: <strong id="steps-goal-label">9,000</strong> pasos</div>
+              <div class="card-title">👟 Pasos (NEAT)</div>
+              <div class="card-subtitle">Meta: <strong id="steps-goal-label">9,000</strong></div>
             </div>
             <div id="dash-steps-ring"></div>
           </div>
@@ -161,17 +181,17 @@
           <span class="shortcut-ico">🥊</span>
           <div><div style="font-weight:800; font-size:13px;">Iniciar Rutina</div><div class="card-subtitle">Series, cargas &amp; PRs</div></div>
         </button>
+        <button type="button" class="shortcut-btn" onclick="BoxfitApp.switchView('postura')">
+          <span class="shortcut-ico">🧍</span>
+          <div><div style="font-weight:800; font-size:13px;">Rutina Postural</div><div class="card-subtitle">Movilidad &amp; Hábitos</div></div>
+        </button>
         <button type="button" class="shortcut-btn" onclick="BoxfitApp.switchView('comidas')">
           <span class="shortcut-ico">🥩</span>
-          <div><div style="font-weight:800; font-size:13px;">Plan de Comidas</div><div class="card-subtitle">Macros &amp; Cheat Meals</div></div>
-        </button>
-        <button type="button" class="shortcut-btn" onclick="BoxfitApp.switchView('calendario')">
-          <span class="shortcut-ico">📅</span>
-          <div><div style="font-weight:800; font-size:13px;">Calendario</div><div class="card-subtitle">Historial por fecha</div></div>
+          <div><div style="font-weight:800; font-size:13px;">Plan de Comidas</div><div class="card-subtitle">Macros, Fibra &amp; Agua</div></div>
         </button>
         <button type="button" class="shortcut-btn" onclick="BoxfitApp.switchView('progreso')">
-          <span class="shortcut-ico">📸</span>
-          <div><div style="font-weight:800; font-size:13px;">Progreso &amp; Fotos</div><div class="card-subtitle">Gráficas &amp; Comparativa</div></div>
+          <span class="shortcut-ico">📈</span>
+          <div><div style="font-weight:800; font-size:13px;">Progreso &amp; Medidas</div><div class="card-subtitle">Gráficas &amp; Comparativa</div></div>
         </button>
       </div>
     </section>
@@ -211,22 +231,114 @@
       </div>
     </section>
 
-    <!-- ================= VIEW 3: COMIDAS ================= -->
+    <!-- ================= VIEW 3: POSTURA ================= -->
+    <section id="view-postura" class="view-section">
+      <div class="day-strip" id="posture-day-strip"></div>
+
+      <div class="coach-banner">
+        <div>
+          <div style="font-size:14px; font-weight:800;">🧍 Corrección Postural Natural y Funcional (100% TFCC-Safe)</div>
+          <div class="card-subtitle">Enfocado en hombros adelantados, espalda alta redondeada, cabeza adelantada, movilidad torácica y control escapular. Sin forzar los hombros atrás de forma rígida.</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="badge badge-purple" id="posture-month-days">0 días este mes</span>
+          <span class="badge badge-lime" id="posture-progress-badge">0 / 10 (0%)</span>
+        </div>
+      </div>
+
+      <div class="progress-track mb-16">
+        <div class="progress-fill" id="posture-progress-bar" style="width:0%; background:linear-gradient(90deg,#7c3aed,#a78bfa);"></div>
+      </div>
+
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">A. Rutina Postural Personalizada</div>
+            <div class="card-subtitle">Ejercicios seleccionados para equilibrar musculatura anterior y posterior</div>
+          </div>
+        </div>
+        <div class="exercise-list" id="posture-exercise-list"></div>
+      </div>
+
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">C. Hábitos Diarios (Postura sin Rigidez)</div>
+            <div class="card-subtitle">Recordatorios breves para el día a día</div>
+          </div>
+        </div>
+        <div class="grid-2" id="posture-habits-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">B. Seguimiento Postural (Fotos Perfil / Espalda / Frontal)</div>
+            <div class="card-subtitle">Para una orientación más precisa, registra fotos de <strong>perfil</strong> y <strong>espalda</strong> en postura relajada. No se asumen alteraciones estructurales a partir de una sola imagen.</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-compare-posture" style="display:none;" onclick="BoxfitPosture.openPostureCompareModal()">🔍 Comparar Inicial vs Actual</button>
+        </div>
+
+        <div id="posture-angle-tabs" class="filter-pills"></div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <input type="file" id="posture-file-input" accept="image/*" class="input-inline" style="max-width:220px;" />
+          <select id="posture-angle-input" class="input-inline">
+            <option value="perfil">Ángulo: Perfil</option>
+            <option value="espalda">Ángulo: Espalda</option>
+            <option value="frontal">Ángulo: Frontal</option>
+          </select>
+          <input type="date" id="posture-date-input" class="input-inline" />
+          <input type="text" id="posture-note-input" class="input-inline" style="flex:1; min-width:170px;" placeholder="Nota (ej. Postura relajada · Mes 1)" />
+          <button type="button" class="btn btn-primary" onclick="BoxfitPosture.uploadPosturePhoto()">+ Guardar Foto Postural</button>
+        </div>
+        <div class="photo-grid" id="posture-gallery"></div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 4: COMIDAS ================= -->
     <section id="view-comidas" class="view-section">
       <div class="day-strip" id="meal-day-strip"></div>
 
-      <div class="grid-2 mb-16">
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🎯 Perfil &amp; Objetivos de Recomposición Corporal</div>
+            <div class="card-subtitle">Completa tus datos reales antes de calcular tus requerimientos (sin déficits agresivos)</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+          <input type="number" id="nutr-age" class="input-inline" style="width:90px;" placeholder="Edad" min="14" max="90" />
+          <input type="number" id="nutr-height" class="input-inline" style="width:105px;" placeholder="Altura cm" min="120" max="230" />
+          <input type="number" step="0.1" id="nutr-weight" class="input-inline" style="width:105px;" placeholder="Peso kg" min="40" max="200" />
+          <select id="nutr-activity" class="input-inline">
+            <option value="sedentary">Actividad: Baja (oficina)</option>
+            <option value="light">Actividad: Ligera (6k-8k pasos)</option>
+            <option value="moderate" selected>Actividad: Moderada (8k-11k pasos)</option>
+            <option value="high">Actividad: Alta (+11k / trabajo físico)</option>
+          </select>
+          <select id="nutr-freq" class="input-inline">
+            <option value="3">Entreno: 3 días/sem</option>
+            <option value="4" selected>Entreno: 4 días/sem</option>
+            <option value="5">Entreno: 5+ días/sem</option>
+          </select>
+          <button type="button" class="btn btn-primary btn-sm" onclick="BoxfitNutrition.calculateNutritionTargets()">Calcular Objetivos</button>
+        </div>
+        <div id="nutr-targets-summary" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+      </div>
+
+      <div class="grid-3 mb-16">
         <div class="card">
           <div class="card-header">
             <div>
               <div class="card-title">📈 Adherencia Nutricional</div>
-              <div class="card-subtitle" id="meals-week-comp">Superávit limpio · Alto en proteína</div>
+              <div class="card-subtitle" id="meals-week-comp">Recomposición corporal · Alto en proteína</div>
             </div>
           </div>
           <div class="grid-2 mb-12">
             <div>
               <div class="metric-val" id="meals-day-pct">0%</div>
-              <div class="metric-label">Cumplido (<span id="meals-day-label">Hoy</span>)</div>
+              <div class="metric-label">Hoy (<span id="meals-day-label">Hoy</span>)</div>
               <div class="progress-track mt-12">
                 <div class="progress-fill lime" id="meals-day-bar" style="width:0%"></div>
               </div>
@@ -245,23 +357,45 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">🍕 Control de Cheat Meal Semanal</div>
-              <div class="card-subtitle">Contador aislado por semana ISO · Historial completo</div>
+              <div class="card-title">💧 Hidratación &amp; 🥦 Fibra</div>
+              <div class="card-subtitle">Control diario para saciedad y rendimiento</div>
+            </div>
+          </div>
+          <div style="font-size:15px; font-weight:800;" id="meals-water-val">0 L / 2.5 L (0%)</div>
+          <div class="progress-track mt-12 mb-12">
+            <div class="progress-fill blue" id="meals-water-bar" style="width:0%"></div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+            <button type="button" class="btn btn-blue btn-sm" onclick="BoxfitNutrition.addWater(250)">+250 ml</button>
+            <button type="button" class="btn btn-blue btn-sm" onclick="BoxfitNutrition.addWater(500)">+500 ml</button>
+            <button type="button" class="btn btn-sm" onclick="BoxfitNutrition.addWater(-250)">-250 ml</button>
+          </div>
+          <div class="flex-between">
+            <span class="card-subtitle">Fibra hoy: <strong id="meals-fiber-val">0g / 30g</strong></span>
+            <button type="button" class="btn btn-lime btn-sm" onclick="BoxfitNutrition.addFiberBonus(5)">+5g Fibra</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🍕 Cheat Meal Semanal</div>
+              <div class="card-subtitle">Aislado por semana ISO</div>
             </div>
             <select id="cheat-limit-select" class="input-inline" onchange="BoxfitNutrition.updateCheatLimit(this.value)" title="Límite semanal">
-              <option value="1">Meta: 1 / sem</option>
-              <option value="2">Meta: 2 / sem</option>
-              <option value="3">Meta: 3 / sem</option>
-              <option value="4">Meta: 4 / sem</option>
+              <option value="1">1 / sem</option>
+              <option value="2">2 / sem</option>
+              <option value="3">3 / sem</option>
+              <option value="4">4 / sem</option>
             </select>
           </div>
           <div class="flex-between">
             <div>
               <div class="metric-val" id="meals-cheat-val">0 / 2</div>
-              <div class="metric-label" id="meals-cheat-status">Disponible para usar</div>
+              <div class="metric-label" id="meals-cheat-status">Disponible</div>
             </div>
-            <div style="display:flex; gap:8px;">
-              <button type="button" class="btn btn-primary btn-sm" onclick="BoxfitNutrition.registerCheatMeal()">+ Usar Cheat Meal</button>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="BoxfitNutrition.registerCheatMeal()">+ Usar</button>
               <button type="button" class="btn btn-sm" onclick="BoxfitNutrition.undoCheatMeal()">Quitar</button>
             </div>
           </div>
@@ -272,13 +406,13 @@
       <div class="grid-2" id="meals-grid"></div>
     </section>
 
-    <!-- ================= VIEW 4: CALENDARIO ================= -->
+    <!-- ================= VIEW 5: CALENDARIO ================= -->
     <section id="view-calendario" class="view-section">
       <div class="card mb-16">
         <div class="card-header">
           <div>
             <div class="card-title">📅 Calendario Histórico Integral</div>
-            <div class="card-subtitle">Registros reales por fecha YYYY-MM-DD</div>
+            <div class="card-subtitle">Entrenos, postura, nutrición, pasos, medidas y fotos por fecha YYYY-MM-DD</div>
           </div>
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
             <button type="button" class="btn btn-sm" onclick="BoxfitCalendar.changeYear(-1)" title="Año anterior">«</button>
@@ -301,12 +435,12 @@
       <div class="card" id="cal-detail-card"></div>
     </section>
 
-    <!-- ================= VIEW 5: PROGRESO & ANALÍTICAS ================= -->
+    <!-- ================= VIEW 6: PROGRESO & ANALÍTICAS ================= -->
     <section id="view-progreso" class="view-section">
       <div class="flex-between mb-16">
         <div>
           <h2 style="font-size:18px; font-weight:800;">📈 Analíticas &amp; Progreso</h2>
-          <p class="card-subtitle">Métricas reales, récords personales y comparativas por período</p>
+          <p class="card-subtitle">Métricas reales, medidas corporales, récords personales y evolución postural</p>
         </div>
         <div id="prog-period-pills" class="filter-pills" style="margin-bottom:0;"></div>
       </div>
@@ -361,7 +495,7 @@
           <div class="card-header">
             <div>
               <div class="card-title">⚖️ Evolución de Peso Corporal</div>
-              <div class="card-subtitle">Tendencia por fecha</div>
+              <div class="card-subtitle">Nota: las fluctuaciones diarias no equivalen a ganancia o pérdida de músculo; evalúa tendencias de 2–4 semanas.</div>
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
@@ -384,17 +518,51 @@
         </div>
       </div>
 
-      <div class="grid-3 mb-16">
+      <div class="card mb-16">
+        <div class="card-header">
+          <div>
+            <div class="card-title">📏 Medidas Corporales (Cintura, Pecho y Brazos)</div>
+            <div class="card-subtitle">Indicadores reales de recomposición corporal y proporción en V</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center;">
+          <input type="date" id="meas-date" class="input-inline" />
+          <input type="number" step="0.1" min="40" max="180" id="meas-waist" class="input-inline" style="width:120px;" placeholder="Cintura (cm)" />
+          <input type="number" step="0.1" min="50" max="180" id="meas-chest" class="input-inline" style="width:120px;" placeholder="Pecho (cm)" />
+          <input type="number" step="0.1" min="15" max="70" id="meas-arms" class="input-inline" style="width:120px;" placeholder="Brazos (cm)" />
+          <button type="button" class="btn btn-primary btn-sm" onclick="BoxfitProgress.addBodyMeasurement()">+ Guardar Medidas</button>
+        </div>
+        <div class="grid-3 mb-12">
+          <div><div class="card-subtitle mb-12">Cintura (cm)</div><div class="chart-box" id="waist-chart-box"></div></div>
+          <div><div class="card-subtitle mb-12">Pecho (cm)</div><div class="chart-box" id="chest-chart-box"></div></div>
+          <div><div class="card-subtitle mb-12">Brazos (cm)</div><div class="chart-box" id="arms-chart-box"></div></div>
+        </div>
+        <div class="history-pills" id="meas-history-pills"></div>
+      </div>
+
+      <div class="grid-2 mb-16">
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">🥗 Adherencia Nutricional</div>
-              <div class="card-subtitle">% diario cumplido</div>
+              <div class="card-title">🧍 Evolución Postural (% Diario)</div>
+              <div class="card-subtitle">Cumplimiento de rutina y hábitos posturales</div>
+            </div>
+          </div>
+          <div class="chart-box" id="posture-chart-box"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">🥗 Adherencia Nutricional (% Diario)</div>
+              <div class="card-subtitle">Comidas cumplidas por fecha</div>
             </div>
           </div>
           <div class="chart-box" id="nutr-chart-box"></div>
         </div>
+      </div>
 
+      <div class="grid-2 mb-16">
         <div class="card">
           <div class="card-header">
             <div>
@@ -434,13 +602,13 @@
       </div>
     </section>
 
-    <!-- ================= VIEW 6: CONFIGURACIÓN & RESPALDO ================= -->
+    <!-- ================= VIEW 7: CONFIGURACIÓN & RESPALDO ================= -->
     <section id="view-config" class="view-section">
       <div class="card mb-16">
         <div class="card-header">
           <div>
             <div class="card-title">💾 Estado del Almacenamiento</div>
-            <div class="card-subtitle">Esquema YYYY-MM-DD con migración segura e IndexedDB para fotografías</div>
+            <div class="card-subtitle">Esquema v5 YYYY-MM-DD con migración segura e IndexedDB para fotografías</div>
           </div>
         </div>
         <div id="config-storage-info"></div>
@@ -451,7 +619,7 @@
           <div class="card-header">
             <div>
               <div class="card-title">📤 Exportar Copia de Seguridad</div>
-              <div class="card-subtitle">Descarga todos tus entrenos, comidas, historial, peso y fotos en un único archivo JSON</div>
+              <div class="card-subtitle">Descarga todos tus entrenos, postura, comidas, medidas, historial y fotos en JSON</div>
             </div>
           </div>
           <button type="button" class="btn btn-primary" onclick="BoxfitApp.exportJSONBackup()">⬇ Descargar Backup Completo (.json)</button>
@@ -520,6 +688,7 @@
     <div class="mobile-nav-inner">
       <button type="button" class="mobile-tab active" data-view="hoy" onclick="BoxfitApp.switchView('hoy')"><span class="m-ico">🏠</span>Hoy</button>
       <button type="button" class="mobile-tab" data-view="rutina" onclick="BoxfitApp.switchView('rutina')"><span class="m-ico">🥊</span>Rutina</button>
+      <button type="button" class="mobile-tab" data-view="postura" onclick="BoxfitApp.switchView('postura')"><span class="m-ico">🧍</span>Postura</button>
       <button type="button" class="mobile-tab" data-view="comidas" onclick="BoxfitApp.switchView('comidas')"><span class="m-ico">🥩</span>Comidas</button>
       <button type="button" class="mobile-tab" data-view="calendario" onclick="BoxfitApp.switchView('calendario')"><span class="m-ico">📅</span>Cal.</button>
       <button type="button" class="mobile-tab" data-view="progreso" onclick="BoxfitApp.switchView('progreso')"><span class="m-ico">📈</span>Progreso</button>
@@ -553,7 +722,7 @@
   <div class="modal-backdrop" id="tfcc-modal" onclick="if(event.target===this) BoxfitWorkout.closeTFCCModal()">
     <div class="modal-box">
       <div class="modal-title">🛡️ Configurar Protocolo Personal TFCC</div>
-      <p class="card-subtitle mb-12">Personaliza tus recordatorios de agarre y cuidado articular. No constituye indicación médica definitiva.</p>
+      <p class="card-subtitle mb-12">Personaliza tus recordatorios de agarre y cuidado articular. Ante molestias o limitaciones, consulta a un profesional.</p>
       <div style="display:grid; gap:10px;">
         <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
           <input type="checkbox" id="tfcc-cfg-enabled" style="width:18px; height:18px; accent-color:var(--accent-orange);" />
@@ -591,14 +760,14 @@
 
   <div class="modal-backdrop" id="compare-modal" onclick="if(event.target===this) BoxfitProgress.closeCompareModal()">
     <div class="modal-box" style="max-width:780px;">
-      <div class="modal-title">🔍 Comparativa de Progreso Físico</div>
+      <div class="modal-title">🔍 Comparativa Visual</div>
       <div class="grid-2">
         <div>
-          <img id="compare-left-img" src="" alt="Antes" style="width:100%; max-height:55vh; object-fit:contain; border-radius:8px; background:#05070a;" />
+          <img id="compare-left-img" src="" alt="Inicial" style="width:100%; max-height:55vh; object-fit:contain; border-radius:8px; background:#05070a;" />
           <div id="compare-left-cap" class="card-subtitle mt-12"></div>
         </div>
         <div>
-          <img id="compare-right-img" src="" alt="Después" style="width:100%; max-height:55vh; object-fit:contain; border-radius:8px; background:#05070a;" />
+          <img id="compare-right-img" src="" alt="Actual" style="width:100%; max-height:55vh; object-fit:contain; border-radius:8px; background:#05070a;" />
           <div id="compare-right-cap" class="card-subtitle mt-12"></div>
         </div>
       </div>
@@ -614,6 +783,7 @@
   <script src="js/storage.js"></script>
   <script src="js/timer.js"></script>
   <script src="js/workout.js"></script>
+  <script src="js/posture.js"></script>
   <script src="js/nutrition.js"></script>
   <script src="js/calendar.js"></script>
   <script src="js/progress.js"></script>

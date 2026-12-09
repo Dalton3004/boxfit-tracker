@@ -62,12 +62,12 @@ window.BoxfitNutrition = (() => {
 
   function getDayMacrosSummary(state, isoDate) {
     const dayId = getDayIdFromISO(isoDate);
-    const log = state.dailyLogs[isoDate];
+    const log = state.dailyLogs[isoDate] || {};
     const meals = state.customMeals[dayId];
     const types = ['desayuno', 'post_entreno'];
 
-    let planKcal = 0, planP = 0, planC = 0, planF = 0;
-    let doneKcal = 0, doneP = 0, doneC = 0, doneF = 0;
+    let planKcal = 0, planP = 0, planC = 0, planF = 0, planFiber = 0;
+    let doneKcal = 0, doneP = 0, doneC = 0, doneF = 0, doneFiber = 0;
 
     types.forEach(t => {
       const m = meals?.[t];
@@ -76,22 +76,118 @@ window.BoxfitNutrition = (() => {
       planP += Number(m.protein) || 0;
       planC += Number(m.carbs) || 0;
       planF += Number(m.fats) || 0;
+      planFiber += Number(m.fiber) || 0;
       if (log?.meals?.[t]) {
         doneKcal += Number(m.kcal) || 0;
         doneP += Number(m.protein) || 0;
         doneC += Number(m.carbs) || 0;
         doneF += Number(m.fats) || 0;
+        doneFiber += Number(m.fiber) || 0;
       }
     });
 
-    return { planKcal, planP, planC, planF, doneKcal, doneP, doneC, doneF };
+    doneFiber += Number(log.fiberBonus || 0);
+
+    return {
+      planKcal, planP, planC, planF, planFiber,
+      doneKcal, doneP, doneC, doneF, doneFiber,
+      waterMl: Number(log.waterMl || 0)
+    };
+  }
+
+  function renderProfilePanel(state) {
+    const np = state.nutritionProfile || {};
+    const t = np.targets || { kcal: 2400, protein: 160, carbs: 260, fats: 70, fiber: 30, waterLiters: 2.5 };
+
+    const ageInp = document.getElementById('nutr-age');
+    const hInp = document.getElementById('nutr-height');
+    const wInp = document.getElementById('nutr-weight');
+    const actInp = document.getElementById('nutr-activity');
+    const freqInp = document.getElementById('nutr-freq');
+    if (ageInp && np.age) ageInp.value = np.age;
+    if (hInp && np.heightCm) hInp.value = np.heightCm;
+    if (wInp && np.weightKg) wInp.value = np.weightKg;
+    if (actInp) actInp.value = np.activityLevel || 'moderate';
+    if (freqInp) freqInp.value = String(np.trainFreq || 4);
+
+    const targetsSummary = document.getElementById('nutr-targets-summary');
+    if (targetsSummary) {
+      targetsSummary.innerHTML = np.calculated
+        ? `
+          <span class="badge badge-orange">🎯 ${t.kcal} kcal/día (Recomposición suave)</span>
+          <span class="badge badge-lime">🥩 ${t.protein}g Prot</span>
+          <span class="badge badge-blue">🍚 ${t.carbs}g Carb · 🥑 ${t.fats}g Grasas</span>
+          <span class="badge badge-amber">🥦 ${t.fiber}g Fibra · 💧 ${t.waterLiters}L agua</span>
+        `
+        : '<span class="card-subtitle">Ingresa tu edad, altura, peso, actividad y frecuencia arriba para calcular tus objetivos personalizados de recomposición (sin déficits agresivos).</span>';
+    }
+  }
+
+  function calculateNutritionTargets() {
+    const state = window.BoxfitApp.getState();
+    const age = parseInt(document.getElementById('nutr-age').value, 10);
+    const heightCm = parseFloat(document.getElementById('nutr-height').value);
+    const weightKg = parseFloat(document.getElementById('nutr-weight').value);
+    const activityLevel = document.getElementById('nutr-activity').value;
+    const trainFreq = parseInt(document.getElementById('nutr-freq').value, 10) || 4;
+
+    if (!age || age < 14 || age > 90 || !heightCm || heightCm < 120 || heightCm > 230 || !weightKg || weightKg < 40 || weightKg > 200) {
+      window.BoxfitApp.showToast('Completa edad, altura (cm) y peso (kg) válidos antes de calcular');
+      return;
+    }
+
+    // Mifflin-St Jeor + NEAT/training factor with gentle recomposition (-180 kcal max, never aggressive)
+    const bmr = (10 * weightKg) + (6.25 * heightCm) - (5 * age) + 5;
+    const actMult = activityLevel === 'sedentary' ? 1.32 : activityLevel === 'light' ? 1.45 : activityLevel === 'moderate' ? 1.55 : 1.68;
+    const freqBonus = trainFreq >= 5 ? 100 : trainFreq >= 3 ? 40 : 0;
+    const tdee = Math.round(bmr * actMult + freqBonus);
+    const targetKcal = Math.max(1750, tdee - 180); // Gentle recomp deficit
+
+    const protein = Math.round(weightKg * 2.0);
+    const fats = Math.round(weightKg * 0.8);
+    const remainingKcal = Math.max(200, targetKcal - (protein * 4 + fats * 9));
+    const carbs = Math.round(remainingKcal / 4);
+    const fiber = Math.max(25, Math.round((targetKcal / 1000) * 14));
+    const waterLiters = Math.round((weightKg * 0.038) * 10) / 10;
+
+    state.nutritionProfile = {
+      age,
+      heightCm,
+      weightKg,
+      activityLevel,
+      trainFreq,
+      calculated: true,
+      targets: { kcal: targetKcal, protein, carbs, fats, fiber, waterLiters }
+    };
+
+    window.BoxfitStorage.saveState(state);
+    window.BoxfitApp.renderAll();
+    window.BoxfitApp.showToast(`🎯 Objetivos calculados: ${targetKcal} kcal · ${protein}g proteína`);
+  }
+
+  function addWater(deltaMl) {
+    const state = window.BoxfitApp.getState();
+    const selISO = state.selectedDate || todayISO();
+    const log = ensureDailyLog(state, selISO);
+    log.waterMl = Math.max(0, (log.waterMl || 0) + deltaMl);
+    window.BoxfitStorage.saveState(state);
+    window.BoxfitApp.renderAll();
+  }
+
+  function addFiberBonus(deltaG) {
+    const state = window.BoxfitApp.getState();
+    const selISO = state.selectedDate || todayISO();
+    const log = ensureDailyLog(state, selISO);
+    log.fiberBonus = Math.max(0, (log.fiberBonus || 0) + deltaG);
+    window.BoxfitStorage.saveState(state);
+    window.BoxfitApp.renderAll();
   }
 
   function render(state) {
     const selISO = state.selectedDate || todayISO();
     const dayId = getDayIdFromISO(selISO);
     const dayObj = getDayObjFromISO(selISO);
-    const log = state.dailyLogs[selISO] || { meals: { desayuno: false, post_entreno: false } };
+    const log = state.dailyLogs[selISO] || { meals: { desayuno: false, post_entreno: false }, waterMl: 0, fiberBonus: 0 };
 
     const dayDone = ['desayuno', 'post_entreno'].filter(k => log.meals?.[k]).length;
     const dayPct = Math.round((dayDone / 2) * 100);
@@ -99,6 +195,7 @@ window.BoxfitNutrition = (() => {
     const prevWeekStats = getPreviousWeekMealStats(state, selISO);
     const monthStats = getMonthlyMealStats(state, selISO);
     const macros = getDayMacrosSummary(state, selISO);
+    const targets = state.nutritionProfile?.targets || { kcal: 2400, protein: 160, carbs: 260, fats: 70, fiber: 30, waterLiters: 2.5 };
 
     document.getElementById('meals-day-pct').textContent = `${dayPct}%`;
     document.getElementById('meals-day-label').textContent = `${dayObj.name} (${selISO.slice(5)})`;
@@ -116,12 +213,26 @@ window.BoxfitNutrition = (() => {
     const macrosBar = document.getElementById('meals-macros-summary');
     if (macrosBar) {
       macrosBar.innerHTML = `
-        <span class="macro-chip">🔥 ${macros.doneKcal} / ${macros.planKcal} kcal</span>
-        <span class="macro-chip">🥩 ${macros.doneP} / ${macros.planP}g Prot</span>
-        <span class="macro-chip">🍚 ${macros.doneC} / ${macros.planC}g Carb</span>
-        <span class="macro-chip">🥑 ${macros.doneF} / ${macros.planF}g Grasas</span>
+        <span class="macro-chip">🔥 ${macros.doneKcal} / ${targets.kcal} kcal</span>
+        <span class="macro-chip">🥩 ${macros.doneP} / ${targets.protein}g Prot</span>
+        <span class="macro-chip">🍚 ${macros.doneC} / ${targets.carbs}g Carb</span>
+        <span class="macro-chip">🥑 ${macros.doneF} / ${targets.fats}g Grasas</span>
+        <span class="macro-chip">🥦 ${macros.doneFiber} / ${targets.fiber}g Fibra</span>
       `;
     }
+
+    // Hydration & Fiber card
+    const waterL = (macros.waterMl / 1000).toFixed(2).replace(/\.00$/, '');
+    const waterTargetMl = Math.round((targets.waterLiters || 2.5) * 1000);
+    const waterPct = Math.min(100, Math.round((macros.waterMl / waterTargetMl) * 100));
+    const waterValEl = document.getElementById('meals-water-val');
+    const waterBarEl = document.getElementById('meals-water-bar');
+    const fiberValEl = document.getElementById('meals-fiber-val');
+    if (waterValEl) waterValEl.textContent = `${waterL} L / ${targets.waterLiters} L (${waterPct}%)`;
+    if (waterBarEl) waterBarEl.style.width = `${waterPct}%`;
+    if (fiberValEl) fiberValEl.textContent = `${macros.doneFiber}g / ${targets.fiber}g`;
+
+    renderProfilePanel(state);
 
     // Week-scoped Cheat Meals
     const weekCheats = getWeekCheatMeals(state, selISO);
@@ -135,12 +246,11 @@ window.BoxfitNutrition = (() => {
 
     const histEl = document.getElementById('cheat-history-list');
     if (histEl) {
-      const recentAll = [...(state.cheatMeals || [])].reverse().slice(0, 6);
       histEl.innerHTML = weekCheats.length
         ? `Esta semana: ${weekCheats.map(c => `<span class="badge badge-amber">${escapeHtml(c.date.slice(5))}</span>`).join(' ')}`
         : 'Sin cheat meals registrados esta semana.';
-      if (recentAll.length > weekCheats.length) {
-        histEl.innerHTML += `<div style="margin-top:6px; font-size:11px; color:var(--text-muted);">Historial total: ${state.cheatMeals.length} registro(s) en semanas acumuladas.</div>`;
+      if ((state.cheatMeals || []).length > weekCheats.length) {
+        histEl.innerHTML += `<div style="margin-top:6px; font-size:11px; color:var(--text-muted);">Historial total: ${state.cheatMeals.length} registro(s).</div>`;
       }
     }
 
@@ -166,6 +276,7 @@ window.BoxfitNutrition = (() => {
             <span class="macro-chip">🥩 ${mealObj.protein || 0}g P</span>
             <span class="macro-chip">🍚 ${mealObj.carbs || 0}g C</span>
             <span class="macro-chip">🥑 ${mealObj.fats || 0}g G</span>
+            <span class="macro-chip">🥦 ${mealObj.fiber || 5}g Fib</span>
           </div>
         </div>
       `;
@@ -182,7 +293,7 @@ window.BoxfitNutrition = (() => {
 
   function registerCheatMeal() {
     const now = Date.now();
-    if (now - lastCheatClickTs < 2000) return; // Prevent accidental double click
+    if (now - lastCheatClickTs < 2000) return;
     lastCheatClickTs = now;
 
     const state = window.BoxfitApp.getState();
@@ -252,7 +363,7 @@ window.BoxfitNutrition = (() => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'swap-option';
-      btn.innerHTML = `<strong>${escapeHtml(opt.dish)}</strong><div class="text-muted" style="font-size:11px; margin-top:2px;">${opt.kcal} kcal · ${opt.protein}g P · ${opt.carbs}g C · ${opt.fats}g G</div>`;
+      btn.innerHTML = `<strong>${escapeHtml(opt.dish)}</strong><div class="text-muted" style="font-size:11px; margin-top:2px;">${opt.kcal} kcal · ${opt.protein}g P · ${opt.carbs}g C · ${opt.fats}g G · ${opt.fiber || 5}g Fib</div>`;
       btn.addEventListener('click', () => applyMealSwap(opt));
       optsEl.appendChild(btn);
     });
@@ -270,7 +381,8 @@ window.BoxfitNutrition = (() => {
       kcal: opt.kcal,
       protein: opt.protein,
       carbs: opt.carbs,
-      fats: opt.fats
+      fats: opt.fats,
+      fiber: opt.fiber || 5
     };
     window.BoxfitStorage.saveState(state);
     closeMealModal();
@@ -294,7 +406,8 @@ window.BoxfitNutrition = (() => {
       kcal,
       protein,
       carbs,
-      fats
+      fats,
+      fiber: state.customMeals[dayId][type]?.fiber || 5
     };
     window.BoxfitStorage.saveState(state);
     closeMealModal();
@@ -313,6 +426,9 @@ window.BoxfitNutrition = (() => {
     getMonthlyMealStats,
     getWeekCheatMeals,
     getDayMacrosSummary,
+    calculateNutritionTargets,
+    addWater,
+    addFiberBonus,
     render,
     toggleMeal,
     registerCheatMeal,

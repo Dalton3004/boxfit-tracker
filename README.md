@@ -1,24 +1,22 @@
 # BOXFIT TRACKER 🥊
 
-Aplicación web progresiva (sin servidor, 100% compatible con GitHub Pages) para seguimiento integral de entrenamiento de hipertrofia para boxeo, nutrición, actividad diaria (NEAT), calendario histórico y analíticas de progreso.
+Aplicación web progresiva (sin servidor, 100% compatible con GitHub Pages) para seguimiento integral de transformación física: hipertrofia para boxeo, corrección postural, recomposición corporal, calendario histórico y analíticas de progreso.
 
 ## Características Principales
 
-- **Dashboard de Control ("Hoy")**: Indicadores circulares animados, resumen semanal, mensajes contextuales, checklist rápido de comidas, pasos diarios y accesos directos.
-- **Sistema de Entrenamiento (4 Días + Protocolo Personal TFCC)**:
-  - Registro individual de cada serie (`kg` y `reps`), volumen total de sesión, duración y porcentaje de cumplimiento.
-  - Detección automática de récords personales (PR), estimación de 1RM (fórmula de Epley) e indicador de tendencia frente a la sesión anterior.
-  - Notas personales por ejercicio y configuración editable del protocolo TFCC.
-- **Temporizador Inteligente**: Basado en marcas de tiempo reales (`endAt`), persistente entre vistas y pestañas en segundo plano, con alerta sonora y notificaciones del navegador.
-- **Nutrición y Cheat Meals**:
-  - Desayuno y merienda post-entreno con calorías, proteínas, carbohidratos y grasas, edición/intercambio rápido y comparativa semanal/mensual.
-  - Contador de **Cheat Meals aislado por semana ISO** (no mezcla semanas anteriores) conservando el historial completo.
-- **Calendario Histórico Integral**: Registros reales por fecha `YYYY-MM-DD`, navegación por mes y año, filtros por tipo de actividad y notas diarias.
-- **Analíticas y Galería de Progreso**: Gráficas SVG interactivas con selector de período (`7d`, `30d`, `90d`, `Todo`), comparativa de fotos y almacenamiento de imágenes en **IndexedDB**.
-- **Almacenamiento, Migración y Backups**:
-  - Esquema `v4` basado en fechas reales `YYYY-MM-DD`.
-  - Migración automática con copia de seguridad previa desde `v1`, `v2` y `v3`.
-  - Exportación e importación completa en JSON con validación previa.
+- **Dashboard "Hoy" + MI TRANSFORMACIÓN**: Centro de control con anillos SVG animados, progreso muscular, evolución corporal, estado postural, consistencia semanal y objetivos pendientes.
+- **Rutina de Hipertrofia (4 Días + Protocolo Personal TFCC)**:
+  - Registro individual por serie (`kg` y `reps`), volumen total, duración, detección de récords personales (PR), estimación de 1RM (Epley), tendencia de progresión y notas por ejercicio.
+- **Módulo Postura (`🧍 Postura`)**:
+  - **A. Rutina Postural** 100% TFCC-Safe con ilustraciones SVG, instrucciones paso a paso, series, repeticiones/duración, descanso y errores a evitar.
+  - **B. Seguimiento Postural**: Registro de fotografías por ángulo (`Perfil`, `Espalda`, `Frontal`) en IndexedDB y comparativa visual Inicial vs Actual.
+  - **C. Hábitos Diarios**: Checklist diario para postura natural y funcional sin rigidez.
+- **Recomposición Corporal y Nutrición (`🥩 Comidas`)**:
+  - Desayunos, meriendas post-entreno, alternativas rápidas, calorías, proteínas, carbohidratos, grasas, **fibra**, **hidratación** y calculadora personalizada de objetivos (edad, altura, peso, actividad y frecuencia).
+  - **Cheat Meals** aislado por semana ISO conservando el historial completo.
+- **Calendario Histórico (`📅 Calendario`)**: Registros reales por fecha `YYYY-MM-DD` incluyendo entrenamientos, postura, nutrición, pasos, medidas corporales, fotos y notas.
+- **Progreso y Analíticas (`📈 Progreso`)**: Gráficas SVG interactivas de peso corporal, cargas/1RM/reps, volumen total, **cintura/pecho/brazos**, evolución postural, adherencia nutricional y galería en IndexedDB.
+- **Almacenamiento, Migración v5 y Backups**: Migración automática con copia de seguridad previa desde `v1`/`v2`/`v3`/`v4` y exportación/importación JSON validada.
 
 ## Estructura del Proyecto
 
@@ -34,6 +32,7 @@ boxfit-tracker/
     ├── storage.js
     ├── timer.js
     ├── workout.js
+    ├── posture.js
     ├── nutrition.js
     ├── calendar.js
     ├── progress.js

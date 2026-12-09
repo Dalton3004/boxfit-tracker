@@ -59,17 +59,19 @@ window.BoxfitApp = (() => {
     const today = todayISO();
     const weekDates = getWeekDatesISO(today);
 
-    ['dash-day-strip', 'meal-day-strip'].forEach(containerId => {
+    ['dash-day-strip', 'meal-day-strip', 'posture-day-strip'].forEach(containerId => {
       const el = document.getElementById(containerId);
       if (!el) return;
       el.innerHTML = weekDates.map(wd => {
         const log = state.dailyLogs[wd.iso];
         const doneCount = (log?.meals?.desayuno ? 1 : 0) + (log?.meals?.post_entreno ? 1 : 0);
+        const posCount = Object.values(log?.postureDone || {}).filter(Boolean).length;
+        const subText = containerId === 'posture-day-strip' ? `${posCount} postura` : `${doneCount}/2 comidas`;
         return `
           <button type="button" class="day-pill ${wd.iso === today ? 'today' : ''} ${selISO === wd.iso ? 'active' : ''}" onclick="BoxfitApp.selectDate('${wd.iso}')">
             <span class="d-name">${wd.short}</span>
             <span class="d-date">${wd.iso.slice(5)}</span>
-            <span class="d-sub">${doneCount}/2 comidas</span>
+            <span class="d-sub">${subText}</span>
           </button>
         `;
       }).join('');
@@ -93,16 +95,17 @@ window.BoxfitApp = (() => {
     document.getElementById('dash-workout-sets').textContent = `${wStats.done} / ${wStats.total} series (${pendingSets} pendientes)`;
 
     // 2. Nutrition adherence for selected date
-    const log = state.dailyLogs[selISO] || { steps: 0, meals: { desayuno: false, post_entreno: false } };
+    const log = state.dailyLogs[selISO] || { steps: 0, meals: { desayuno: false, post_entreno: false }, waterMl: 0 };
     const dayDone = ['desayuno', 'post_entreno'].filter(k => log.meals?.[k]).length;
     const dayPct = Math.round((dayDone / 2) * 100);
     const weekMeals = window.BoxfitNutrition.getWeeklyMealStats(state, selISO);
     const macros = window.BoxfitNutrition.getDayMacrosSummary(state, selISO);
+    const targets = state.nutritionProfile?.targets || { kcal: 2400, protein: 160, waterLiters: 2.5 };
 
-    document.getElementById('dash-meal-sub').textContent = `${dayDone} de 2 comidas (${dayObj.name}) · ${macros.doneP}g prot`;
+    document.getElementById('dash-meal-sub').textContent = `${dayDone}/2 comidas · ${macros.doneP}/${targets.protein}g Prot`;
     document.getElementById('dash-meal-ring').innerHTML = buildRingSVG(dayPct, '#a3e635');
     document.getElementById('dash-meal-bar').style.width = `${dayPct}%`;
-    document.getElementById('dash-week-meal-sub').textContent = `Semana: ${weekMeals.pct}% (${weekMeals.done}/${weekMeals.total})`;
+    document.getElementById('dash-week-meal-sub').textContent = `Semana: ${weekMeals.pct}% (${weekMeals.done}/${weekMeals.total}) · 💧${(macros.waterMl / 1000).toFixed(1)}L`;
 
     // 3. Steps (NEAT)
     const steps = log.steps || 0;
@@ -118,7 +121,19 @@ window.BoxfitApp = (() => {
     sBar.style.width = `${sPct}%`;
     sBar.className = `progress-fill ${steps >= goal ? 'lime' : 'blue'}`;
 
-    // 4. Cheat Meals (week-scoped) & Latest Bodyweight & Weekly Summary
+    // 4. Posture status
+    const posStats = window.BoxfitPosture.getDayPostureStats(state, selISO);
+    const posMonthDays = window.BoxfitPosture.getMonthlyPostureDays(state, selISO);
+    const posRingEl = document.getElementById('dash-posture-ring');
+    const posSubEl = document.getElementById('dash-posture-sub');
+    const posBarEl = document.getElementById('dash-posture-bar');
+    const posMetaEl = document.getElementById('dash-posture-meta');
+    if (posRingEl) posRingEl.innerHTML = buildRingSVG(posStats.pct, '#a78bfa');
+    if (posSubEl) posSubEl.textContent = `${posStats.exDone}/${posStats.exTotal} ejercicios · ${posStats.habDone}/${posStats.habTotal} hábitos`;
+    if (posBarEl) posBarEl.style.width = `${posStats.pct}%`;
+    if (posMetaEl) posMetaEl.textContent = `${posMonthDays} día(s) activos este mes`;
+
+    // 5. Cheat Meals & Latest Bodyweight & Measurements
     const weekCheats = window.BoxfitNutrition.getWeekCheatMeals(state, selISO);
     const limit = state.cheatLimit || 2;
     const remaining = Math.max(0, limit - weekCheats.length);
@@ -145,18 +160,73 @@ window.BoxfitApp = (() => {
     document.getElementById('dash-weekly-summary').textContent =
       `${weekSessionsCount}/4 entrenos · ${weekMeals.pct}% comidas · ${weekStepsTotal.toLocaleString('es-ES')} pasos`;
 
+    // Pending objectives today
+    const pendingList = [];
+    if (wStats.pct < 100) pendingList.push(`Entreno (${pendingSets} series)`);
+    if (dayDone < 2) pendingList.push(`Comidas (${2 - dayDone})`);
+    if (steps < goal) pendingList.push(`Pasos (${(goal - steps).toLocaleString('es-ES')} restantes)`);
+    if (posStats.pct < 100) pendingList.push(`Postura (${posStats.total - posStats.done} pendientes)`);
+
+    // MI TRANSFORMACIÓN special card
+    const transBox = document.getElementById('dash-transformation-card');
+    if (transBox) {
+      const measList = state.bodyMeasurements || [];
+      const firstMeas = measList[0];
+      const lastMeas = measList[measList.length - 1];
+      let measDeltaStr = 'Sin medidas aún (cintura/pecho/brazos)';
+      if (lastMeas) {
+        const wDiff = (firstMeas?.waist && lastMeas.waist && measList.length > 1)
+          ? ` (${(lastMeas.waist - firstMeas.waist) >= 0 ? '+' : ''}${(lastMeas.waist - firstMeas.waist).toFixed(1)} cm)`
+          : '';
+        measDeltaStr = `Cintura: ${lastMeas.waist ?? '--'} cm${wDiff} · Pecho: ${lastMeas.chest ?? '--'} cm · Brazos: ${lastMeas.arms ?? '--'} cm`;
+      }
+      const totalSessionsAll = Object.values(state.workoutSessions || {}).filter(s => s && s.completedSets > 0).length;
+
+      transBox.innerHTML = `
+        <div class="card-header">
+          <div>
+            <div class="card-title">🔥 MI TRANSFORMACIÓN — Centro de Control</div>
+            <div class="card-subtitle">Objetivo: Físico masculino atlético, musculado y definido · Silueta en V · Postura natural</div>
+          </div>
+          <span class="badge badge-orange">${weekSessionsCount}/4 entrenos semana</span>
+        </div>
+        <div class="grid-4 mb-12">
+          <div style="background:var(--bg-surface); padding:12px; border-radius:12px; border:1px solid var(--border);">
+            <div class="card-subtitle">💪 Progreso Muscular</div>
+            <div style="font-size:16px; font-weight:800; margin-top:4px;">${totalSessionsAll} sesiones · ${wStats.volume.toLocaleString('es-ES')} kg hoy</div>
+            <div class="card-subtitle" style="margin-top:3px;">Prioridad: Hombros, Dorsal, Pecho Sup.</div>
+          </div>
+          <div style="background:var(--bg-surface); padding:12px; border-radius:12px; border:1px solid var(--border);">
+            <div class="card-subtitle">📏 Evolución Corporal</div>
+            <div style="font-size:16px; font-weight:800; margin-top:4px;">${latestBW ? latestBW.weight + ' kg' : '-- kg'}</div>
+            <div class="card-subtitle" style="margin-top:3px;">${escapeHtml(measDeltaStr)}</div>
+          </div>
+          <div style="background:var(--bg-surface); padding:12px; border-radius:12px; border:1px solid var(--border);">
+            <div class="card-subtitle">🧍 Progreso Postural</div>
+            <div style="font-size:16px; font-weight:800; margin-top:4px;">${posStats.pct}% hoy · ${posMonthDays}d/mes</div>
+            <div class="card-subtitle" style="margin-top:3px;">Cabeza neutra · Escápulas · Torácica</div>
+          </div>
+          <div style="background:var(--bg-surface); padding:12px; border-radius:12px; border:1px solid var(--border);">
+            <div class="card-subtitle">🎯 Consistencia</div>
+            <div style="font-size:16px; font-weight:800; margin-top:4px;">${weekMeals.pct}% nutrición</div>
+            <div class="card-subtitle" style="margin-top:3px;">${pendingList.length ? 'Pendiente: ' + escapeHtml(pendingList.join(', ')) : '¡Todo cumplido hoy!'}</div>
+          </div>
+        </div>
+      `;
+    }
+
     // Contextual coach message
     const coachEl = document.getElementById('dash-coach-msg');
     if (coachEl) {
-      let msg = '🥊 Listo para entrenar. Mantén el agarre neutro en empujes y tirones.';
-      if (wStats.pct === 100 && dayDone === 2 && steps >= goal) {
-        msg = '🏆 ¡Día perfecto! Entreno, nutrición y meta de pasos cumplidos al 100%.';
+      let msg = '🥊 Listo para entrenar. Prioriza rango completo, agarre neutro y postura erguida sin rigidez.';
+      if (wStats.pct === 100 && dayDone === 2 && steps >= goal && posStats.pct === 100) {
+        msg = '🏆 ¡Día 10/10! Entreno, nutrición, pasos y rutina postural completados.';
       } else if (wStats.pct === 100) {
-        msg = `🔥 Entrenamiento completado (${wStats.volume.toLocaleString('es-ES')} kg movidos). No olvides tus comidas y pasos.`;
+        msg = `🔥 Entrenamiento completado (${wStats.volume.toLocaleString('es-ES')} kg). Cierra el día con postura, comidas y pasos.`;
       } else if (wStats.done > 0) {
-        msg = `💪 Llevas ${wStats.done} de ${wStats.total} series en ${wDay.dayLabel}. ¡Sigue con el mismo foco!`;
-      } else if (steps >= goal) {
-        msg = '👟 Meta de pasos superada hoy. Excelente actividad NEAT.';
+        msg = `💪 Llevas ${wStats.done} de ${wStats.total} series en ${wDay.dayLabel}. Mantén el control excéntrico.`;
+      } else if (posStats.exDone > 0) {
+        msg = `🧍 Buen trabajo postural hoy (${posStats.exDone}/${posStats.exTotal}). Tu espalda alta lo agradecerá.`;
       }
       coachEl.textContent = msg;
     }
@@ -324,6 +394,7 @@ window.BoxfitApp = (() => {
     renderDayStrips();
     renderDashboard();
     window.BoxfitWorkout.render(state);
+    window.BoxfitPosture.render(state);
     window.BoxfitNutrition.render(state);
     window.BoxfitCalendar.render(state);
     window.BoxfitProgress.render(state);

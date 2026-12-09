@@ -2,12 +2,12 @@
 
 window.BoxfitProgress = (() => {
   const {
-    WORKOUT_PLAN, todayISO, addDaysISO, getWeekDatesISO, escapeHtml, uid
+    WORKOUT_PLAN, POSTURE_EXERCISES, POSTURE_HABITS, todayISO, addDaysISO, getWeekDatesISO, escapeHtml, uid
   } = window.BoxfitData;
   const { computeEpley1RM } = window.BoxfitStorage;
 
-  let activePeriod = '30d'; // '7d' | '30d' | '90d' | 'all'
-  let activeExMetric = 'weight'; // 'weight' | 'epley' | 'reps'
+  let activePeriod = '30d';
+  let activeExMetric = 'weight';
   let compareSelection = [];
 
   function filterByPeriod(items, dateKey = 'date') {
@@ -107,9 +107,7 @@ window.BoxfitProgress = (() => {
         tip.style.top = '8px';
         tip.style.right = '10px';
       });
-      pt.addEventListener('mouseleave', () => {
-        tip.style.display = 'none';
-      });
+      pt.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
       pt.addEventListener('click', () => {
         tip.textContent = pt.getAttribute('data-tip') || '';
         tip.style.display = 'block';
@@ -211,6 +209,43 @@ window.BoxfitProgress = (() => {
   function deleteBodyweightLog(id) {
     const state = window.BoxfitApp.getState();
     state.bodyweightLogs = state.bodyweightLogs.filter(b => b.id !== id);
+    window.BoxfitStorage.saveState(state);
+    window.BoxfitApp.renderAll();
+  }
+
+  function addBodyMeasurement() {
+    const state = window.BoxfitApp.getState();
+    const date = document.getElementById('meas-date')?.value || todayISO();
+    const waist = parseFloat(document.getElementById('meas-waist')?.value);
+    const chest = parseFloat(document.getElementById('meas-chest')?.value);
+    const arms = parseFloat(document.getElementById('meas-arms')?.value);
+
+    if (isNaN(waist) && isNaN(chest) && isNaN(arms)) {
+      window.BoxfitApp.showToast('Ingresa al menos una medida (cintura, pecho o brazos)');
+      return;
+    }
+
+    if (!Array.isArray(state.bodyMeasurements)) state.bodyMeasurements = [];
+    state.bodyMeasurements.push({
+      id: uid('meas'),
+      date,
+      waist: !isNaN(waist) && waist > 0 ? Math.round(waist * 10) / 10 : null,
+      chest: !isNaN(chest) && chest > 0 ? Math.round(chest * 10) / 10 : null,
+      arms: !isNaN(arms) && arms > 0 ? Math.round(arms * 10) / 10 : null
+    });
+    state.bodyMeasurements.sort((a, b) => a.date.localeCompare(b.date));
+
+    document.getElementById('meas-waist').value = '';
+    document.getElementById('meas-chest').value = '';
+    document.getElementById('meas-arms').value = '';
+    window.BoxfitStorage.saveState(state);
+    window.BoxfitApp.renderAll();
+    window.BoxfitApp.showToast('📏 Medidas corporales guardadas');
+  }
+
+  function deleteBodyMeasurement(id) {
+    const state = window.BoxfitApp.getState();
+    state.bodyMeasurements = (state.bodyMeasurements || []).filter(m => m.id !== id);
     window.BoxfitStorage.saveState(state);
     window.BoxfitApp.renderAll();
   }
@@ -358,6 +393,8 @@ window.BoxfitProgress = (() => {
         await window.BoxfitStorage.addPhoto({
           id: uid('ph'),
           date: dateInput?.value || todayISO(),
+          category: 'physique',
+          angle: 'frontal',
           note: noteInput.value.trim() || 'Registro de cambio físico',
           dataUrl: compressedDataUrl
         });
@@ -407,7 +444,7 @@ window.BoxfitProgress = (() => {
       window.BoxfitApp.showToast('Selecciona 2 fotos para comparar');
       return;
     }
-    const photos = window.BoxfitStorage.getPhotos();
+    const photos = window.BoxfitStorage.getPhotos('physique');
     const p1 = photos.find(p => p.id === compareSelection[0]);
     const p2 = photos.find(p => p.id === compareSelection[1]);
     if (!p1 || !p2) return;
@@ -429,7 +466,7 @@ window.BoxfitProgress = (() => {
     const compareBtn = document.getElementById('btn-compare-photos');
     if (!gallery) return;
 
-    const photos = window.BoxfitStorage.getPhotos();
+    const photos = window.BoxfitStorage.getPhotos('physique');
     if (compareBtn) {
       compareBtn.style.display = photos.length >= 2 ? 'inline-flex' : 'none';
       compareBtn.textContent = `🔍 Comparar (${compareSelection.length}/2)`;
@@ -461,7 +498,6 @@ window.BoxfitProgress = (() => {
   }
 
   function render(state) {
-    // Period pills
     const periodBar = document.getElementById('prog-period-pills');
     if (periodBar) {
       periodBar.innerHTML = [
@@ -476,7 +512,6 @@ window.BoxfitProgress = (() => {
       `).join('');
     }
 
-    // Top KPIs
     const weekMeals = window.BoxfitNutrition.getWeeklyMealStats(state);
     const prevWeekMeals = window.BoxfitNutrition.getPreviousWeekMealStats(state);
     const monthMeals = window.BoxfitNutrition.getMonthlyMealStats(state);
@@ -486,17 +521,15 @@ window.BoxfitProgress = (() => {
     const bwLogs = state.bodyweightLogs || [];
     const latestBW = bwLogs.length ? `${bwLogs[bwLogs.length - 1].weight} kg` : '-- kg';
 
-    const elWeekMeals = document.getElementById('prog-week-meals');
-    const elWeekSteps = document.getElementById('prog-week-steps');
-    const elBwLatest = document.getElementById('prog-bw-latest');
-    const elMonthCons = document.getElementById('prog-month-consistency');
-    if (elWeekMeals) elWeekMeals.textContent = `${weekMeals.pct}%`;
-    if (elWeekSteps) elWeekSteps.textContent = weekSteps.toLocaleString('es-ES');
-    if (elBwLatest) elBwLatest.textContent = latestBW;
-    if (elMonthCons) elMonthCons.textContent = `${monthMeals.pct}%`;
+    document.getElementById('prog-week-meals').textContent = `${weekMeals.pct}%`;
+    document.getElementById('prog-week-steps').textContent = weekSteps.toLocaleString('es-ES');
+    document.getElementById('prog-bw-latest').textContent = latestBW;
+    document.getElementById('prog-month-consistency').textContent = `${monthMeals.pct}%`;
 
     const bwDateInp = document.getElementById('bw-date');
     if (bwDateInp && !bwDateInp.value) bwDateInp.value = todayISO();
+    const measDateInp = document.getElementById('meas-date');
+    if (measDateInp && !measDateInp.value) measDateInp.value = todayISO();
     const phDateInp = document.getElementById('physique-date-input');
     if (phDateInp && !phDateInp.value) phDateInp.value = todayISO();
 
@@ -515,6 +548,29 @@ window.BoxfitProgress = (() => {
         <span class="history-pill">
           ${escapeHtml(b.date.slice(5))}: <strong>${b.weight} kg</strong>
           <button type="button" onclick="BoxfitProgress.deleteBodyweightLog('${escapeHtml(b.id)}')" title="Eliminar">×</button>
+        </span>
+      `).join('');
+    }
+
+    // Body measurements charts (waist, chest, arms)
+    const measLogs = filterByPeriod(state.bodyMeasurements || [], 'date');
+    const waistPts = measLogs.filter(m => m.waist).map(m => ({ val: m.waist, label: m.date.slice(5), fullDate: m.date }));
+    const chestPts = measLogs.filter(m => m.chest).map(m => ({ val: m.chest, label: m.date.slice(5), fullDate: m.date }));
+    const armsPts = measLogs.filter(m => m.arms).map(m => ({ val: m.arms, label: m.date.slice(5), fullDate: m.date }));
+
+    const wBox = document.getElementById('waist-chart-box');
+    if (wBox) { wBox.innerHTML = buildSVGLineChart(waistPts, '#f59e0b', 'cm', 'Registra tu cintura (cm) para ver la reducción.'); attachChartTooltips(wBox); }
+    const cBox = document.getElementById('chest-chart-box');
+    if (cBox) { cBox.innerHTML = buildSVGLineChart(chestPts, '#ff6b2c', 'cm', 'Registra tu pecho (cm) para ver el desarrollo.'); attachChartTooltips(cBox); }
+    const aBox = document.getElementById('arms-chart-box');
+    if (aBox) { aBox.innerHTML = buildSVGLineChart(armsPts, '#a78bfa', 'cm', 'Registra tus brazos (cm) para ver el crecimiento.'); attachChartTooltips(aBox); }
+
+    const measPills = document.getElementById('meas-history-pills');
+    if (measPills) {
+      measPills.innerHTML = [...(state.bodyMeasurements || [])].reverse().slice(0, 10).map(m => `
+        <span class="history-pill">
+          ${escapeHtml(m.date.slice(5))}: <strong>C ${m.waist ?? '--'} · P ${m.chest ?? '--'} · B ${m.arms ?? '--'} cm</strong>
+          <button type="button" onclick="BoxfitProgress.deleteBodyMeasurement('${escapeHtml(m.id)}')" title="Eliminar">×</button>
         </span>
       `).join('');
     }
@@ -540,7 +596,25 @@ window.BoxfitProgress = (() => {
       attachChartTooltips(volBox);
     }
 
-    // Nutrition adherence chart (last 14 or 30 days)
+    // Posture evolution chart
+    const totalPostureItems = POSTURE_EXERCISES.length + POSTURE_HABITS.length;
+    const postureEntries = Object.entries(state.dailyLogs || {})
+      .map(([date, log]) => {
+        const exD = Object.values(log.postureDone || {}).filter(Boolean).length;
+        const habD = Object.values(log.postureHabits || {}).filter(Boolean).length;
+        return { date, val: Math.round(((exD + habD) / totalPostureItems) * 100), hasAny: (exD + habD) > 0 };
+      })
+      .filter(d => d.hasAny)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const posFiltered = filterByPeriod(postureEntries, 'date');
+    const posPts = posFiltered.map(d => ({ val: d.val, label: d.date.slice(5), fullDate: d.date }));
+    const posBox = document.getElementById('posture-chart-box');
+    if (posBox) {
+      posBox.innerHTML = buildSVGLineChart(posPts, '#38bdf8', '%', 'Marca ejercicios o hábitos en Postura para ver tu evolución.');
+      attachChartTooltips(posBox);
+    }
+
+    // Nutrition adherence chart
     const dailyEntries = Object.entries(state.dailyLogs || {})
       .map(([date, log]) => ({
         date,
@@ -568,7 +642,7 @@ window.BoxfitProgress = (() => {
       `;
     }
 
-    // Current week steps bars (date-backed)
+    // Current week steps bars
     const goal = state.stepsGoal || 9000;
     const stepsBarsEl = document.getElementById('prog-steps-bars');
     if (stepsBarsEl) {
@@ -587,7 +661,7 @@ window.BoxfitProgress = (() => {
       }).join('');
     }
 
-    // Current week meals matrix (date-backed)
+    // Current week meals matrix
     const matrixEl = document.getElementById('prog-meals-matrix');
     if (matrixEl) {
       matrixEl.innerHTML = weekDates.map(wd => {
@@ -614,6 +688,8 @@ window.BoxfitProgress = (() => {
     selectProgExercise,
     addBodyweightLog,
     deleteBodyweightLog,
+    addBodyMeasurement,
+    deleteBodyMeasurement,
     quickLogExerciseFromProgress,
     deleteExerciseLog,
     uploadPhysiquePhoto,

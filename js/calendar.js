@@ -5,14 +5,18 @@ window.BoxfitCalendar = (() => {
   const { ensureDailyLog } = window.BoxfitStorage;
 
   function getDaySummary(state, isoDate) {
-    const log = state.dailyLogs[isoDate] || { steps: 0, meals: { desayuno: false, post_entreno: false }, note: '', workoutsCompleted: [] };
+    const log = state.dailyLogs[isoDate] || { steps: 0, meals: { desayuno: false, post_entreno: false }, postureDone: {}, postureHabits: {}, note: '', workoutsCompleted: [] };
     const mealsDone = (log.meals?.desayuno ? 1 : 0) + (log.meals?.post_entreno ? 1 : 0);
+
+    const postureExCount = Object.values(log.postureDone || {}).filter(Boolean).length;
+    const postureHabCount = Object.values(log.postureHabits || {}).filter(Boolean).length;
 
     const sessions = Object.values(state.workoutSessions || {}).filter(s => s && s.date === isoDate && s.completedSets > 0);
     const totalSetsDone = sessions.reduce((acc, s) => acc + (s.completedSets || 0), 0);
     const totalVolume = sessions.reduce((acc, s) => acc + (s.totalVolume || 0), 0);
 
     const bw = (state.bodyweightLogs || []).filter(b => b.date === isoDate);
+    const meas = (state.bodyMeasurements || []).filter(m => m.date === isoDate);
     const cheats = (state.cheatMeals || []).filter(c => c.date === isoDate);
     const photos = (window.BoxfitStorage.getPhotos() || []).filter(p => p.date === isoDate);
 
@@ -33,13 +37,17 @@ window.BoxfitCalendar = (() => {
     return {
       isoDate,
       steps: log.steps || 0,
+      waterMl: log.waterMl || 0,
       mealsDone,
+      postureExCount,
+      postureHabCount,
       note: log.note || '',
       workouts: Array.from(workouts),
       sessions,
       totalSetsDone,
       totalVolume: Math.round(totalVolume * 10) / 10,
       bw,
+      meas,
       cheats,
       photos,
       exLogs
@@ -51,7 +59,8 @@ window.BoxfitCalendar = (() => {
     if (filter === 'workout') return sum.workouts.length > 0 || sum.exLogs.length > 0;
     if (filter === 'meals') return sum.mealsDone > 0;
     if (filter === 'steps') return sum.steps > 0;
-    if (filter === 'bw') return sum.bw.length > 0;
+    if (filter === 'posture') return sum.postureExCount > 0 || sum.postureHabCount > 0;
+    if (filter === 'bw') return sum.bw.length > 0 || sum.meas.length > 0;
     if (filter === 'photos') return sum.photos.length > 0;
     if (filter === 'cheat') return sum.cheats.length > 0;
     return true;
@@ -122,9 +131,10 @@ window.BoxfitCalendar = (() => {
       const filterDefs = [
         { id: 'all', label: 'Todos' },
         { id: 'workout', label: '🥊 Entrenos' },
+        { id: 'posture', label: '🧍 Postura' },
         { id: 'meals', label: '🍽️ Comidas' },
         { id: 'steps', label: '👟 Pasos' },
-        { id: 'bw', label: '⚖️ Peso' },
+        { id: 'bw', label: '⚖️ Corporal' },
         { id: 'photos', label: '📸 Fotos' },
         { id: 'cheat', label: '🍔 Cheat' }
       ];
@@ -153,9 +163,10 @@ window.BoxfitCalendar = (() => {
 
       const dots = [];
       if ((filter === 'all' || filter === 'workout') && (sum.workouts.length || sum.exLogs.length)) dots.push('🥊');
+      if ((filter === 'all' || filter === 'posture') && (sum.postureExCount > 0 || sum.postureHabCount > 0)) dots.push('🧍');
       if ((filter === 'all' || filter === 'meals') && sum.mealsDone > 0) dots.push(`🍽️${sum.mealsDone}`);
       if ((filter === 'all' || filter === 'steps') && sum.steps > 0) dots.push('👟');
-      if ((filter === 'all' || filter === 'bw') && sum.bw.length) dots.push('⚖️');
+      if ((filter === 'all' || filter === 'bw') && (sum.bw.length || sum.meas.length)) dots.push('⚖️');
       if ((filter === 'all' || filter === 'photos') && sum.photos.length) dots.push('📸');
       if ((filter === 'all' || filter === 'cheat') && sum.cheats.length) dots.push('🍔');
       if (filter === 'all' && sum.note) dots.push('📝');
@@ -194,13 +205,20 @@ window.BoxfitCalendar = (() => {
 
     const bwHtml = sum.bw.length
       ? sum.bw.map(b => `<span class="badge badge-blue">${b.weight} kg</span>`).join(' ')
-      : '<span class="card-subtitle">Sin registro</span>';
+      : '<span class="card-subtitle">Sin peso</span>';
+
+    const measHtml = sum.meas.length
+      ? sum.meas.map(m => `<div class="card-subtitle" style="margin-top:6px;">📏 Cintura: <strong>${m.waist ?? '--'}</strong> · Pecho: <strong>${m.chest ?? '--'}</strong> · Brazos: <strong>${m.arms ?? '--'}</strong> cm</div>`).join('')
+      : '';
 
     const photosHtml = sum.photos.length
       ? `<div class="photo-grid">${sum.photos.map(ph => `
           <div class="photo-card">
             <img class="photo-thumb" style="height:140px;" src="${escapeHtml(ph.dataUrl)}" alt="${escapeHtml(ph.note)}" onclick="BoxfitProgress.openPhotoModal('${escapeHtml(ph.id)}')" />
-            <div class="photo-meta"><span style="color:var(--text-secondary);">${escapeHtml(ph.note)}</span></div>
+            <div class="photo-meta">
+              <span class="badge badge-blue" style="align-self:flex-start;">${ph.category === 'posture' ? 'Postura · ' + escapeHtml(ph.angle || '') : 'Físico'}</span>
+              <span style="color:var(--text-secondary);">${escapeHtml(ph.note)}</span>
+            </div>
           </div>`).join('')}</div>`
       : '<div class="card-subtitle">Sin fotos adjuntas en esta fecha.</div>';
 
@@ -213,26 +231,32 @@ window.BoxfitCalendar = (() => {
         ${sum.cheats.length ? `<span class="badge badge-amber">🍔 ${sum.cheats.length} Cheat Meal</span>` : ''}
       </div>
 
-      <div class="grid-3 mb-16">
+      <div class="grid-4 mb-16">
         <div style="background:var(--bg-surface); padding:12px; border-radius:12px; border:1px solid var(--border);">
           <div class="card-subtitle">🥊 Rutina y Series</div>
           <div class="mt-12">${workoutText}</div>
           ${sessionMeta}
         </div>
         <div style="background:var(--bg-surface); padding:12px; border-radius:12px; border:1px solid var(--border);">
-          <div class="card-subtitle">🍽️ Comidas &amp; 👟 Pasos</div>
-          <div style="font-size:16px; font-weight:800; margin-top:8px;">${sum.mealsDone}/2 comidas · ${sum.steps.toLocaleString('es-ES')} pasos</div>
+          <div class="card-subtitle">🧍 Rutina Postural</div>
+          <div style="font-size:15px; font-weight:800; margin-top:8px;">${sum.postureExCount} ejercicios · ${sum.postureHabCount} hábitos</div>
         </div>
         <div style="background:var(--bg-surface); padding:12px; border-radius:12px; border:1px solid var(--border);">
-          <div class="card-subtitle">⚖️ Peso Corporal</div>
+          <div class="card-subtitle">🍽️ Comidas &amp; 👟 Pasos</div>
+          <div style="font-size:15px; font-weight:800; margin-top:8px;">${sum.mealsDone}/2 comidas · ${sum.steps.toLocaleString('es-ES')} pasos</div>
+          <div class="card-subtitle" style="margin-top:4px;">💧 ${(sum.waterMl / 1000).toFixed(1)} L agua</div>
+        </div>
+        <div style="background:var(--bg-surface); padding:12px; border-radius:12px; border:1px solid var(--border);">
+          <div class="card-subtitle">⚖️ Registros Corporales</div>
           <div class="mt-12">${bwHtml}</div>
+          ${measHtml}
         </div>
       </div>
 
       <div class="mb-16">
         <div style="font-size:13px; font-weight:700; margin-bottom:6px;">📝 Nota personal del día</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input id="cal-day-note-input" type="text" class="input-inline" style="flex:1; min-width:220px;" value="${escapeHtml(sum.note)}" placeholder="Ej. Buen descanso, energía alta en sparring..." />
+          <input id="cal-day-note-input" type="text" class="input-inline" style="flex:1; min-width:220px;" value="${escapeHtml(sum.note)}" placeholder="Ej. Buen descanso, hombros más sueltos..." />
           <button type="button" class="btn btn-sm btn-primary" onclick="BoxfitCalendar.saveDayNote('${escapeHtml(iso)}', document.getElementById('cal-day-note-input').value)">Guardar Nota</button>
         </div>
       </div>

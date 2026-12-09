@@ -187,9 +187,9 @@ html, body {
 
 .mobile-nav-inner {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   height: 100%;
-  max-width: 640px;
+  max-width: 680px;
   margin: 0 auto;
 }
 
@@ -202,11 +202,11 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   cursor: pointer;
   transition: color var(--transition);
-  padding: 4px 2px;
+  padding: 4px 1px;
 }
 
 .mobile-tab span.m-ico {
