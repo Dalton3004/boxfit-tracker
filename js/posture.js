@@ -266,9 +266,9 @@ window.BoxfitPosture = (() => {
         return `
           <article class="exercise-card ${done ? 'completed' : ''}">
             <div class="ex-top">
-              <div style="display:flex; gap:12px; align-items:flex-start;">
+              <div style="display:flex; gap:12px; align-items:flex-start; min-width:0; flex:1 1 240px;">
                 ${buildPostureSVG(ex.svgType)}
-                <div>
+                <div style="min-width:0; flex:1;">
                   <div class="ex-name">${escapeHtml(ex.name)}</div>
                   <div class="ex-tags">
                     <span class="badge badge-orange">${escapeHtml(ex.sets)} × ${escapeHtml(ex.reps)}</span>
@@ -278,7 +278,7 @@ window.BoxfitPosture = (() => {
                   </div>
                 </div>
               </div>
-              <div style="display:flex; gap:6px; align-items:center;">
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <button type="button" class="btn btn-sm" onclick="BoxfitTimer.start(${ex.rest})">⏱ ${ex.rest}s</button>
                 <button type="button" class="btn btn-sm ${done ? 'btn-lime' : 'btn-primary'}" onclick="BoxfitPosture.toggleExercise('${ex.id}')">
                   ${done ? '✓ Hecho' : 'Marcar'}

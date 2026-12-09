@@ -663,6 +663,8 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 16px;
+  min-width: 0;
+  max-width: 100%;
   transition: border-color var(--transition);
 }
 .exercise-card.completed {
@@ -675,13 +677,16 @@ body {
 
 .ex-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
   margin-bottom: 10px;
+  min-width: 0;
 }
-.ex-name { font-size: 16px; font-weight: 800; color: var(--text-primary); }
-.ex-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ex-name { font-size: 16px; font-weight: 800; color: var(--text-primary); word-break: break-word; }
+.ex-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; min-width: 0; }
+.ex-tags .badge { white-space: normal; line-height: 1.25; }
 .ex-note {
   font-size: 12px;
   color: var(--text-secondary);
