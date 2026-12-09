@@ -284,17 +284,31 @@
     @media (max-width: 640px) { .matrix-grid { grid-template-columns: repeat(4, 1fr); } }
     .matrix-cell { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 8px; text-align: center; }
 
-    /* Exercise Picker (No Dropdown) */
-    .prog-days-grid {
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px;
+    /* Exercise Picker (Day Tabs + Side-by-side Editor) */
+    .prog-day-tabs {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px;
     }
-    @media (max-width: 820px) { .prog-days-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 700px) { .prog-day-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .prog-day-tab {
+      padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--border);
+      background: var(--bg-surface); color: var(--text-secondary); text-align: left; cursor: pointer; transition: all 0.15s ease;
+    }
+    .prog-day-tab:hover { border-color: var(--border-strong); background: var(--bg-card-hover); }
+    .prog-day-tab.active { border-color: var(--accent-orange); background: rgba(255, 107, 44, 0.14); color: var(--text-primary); }
+    .prog-day-tab .pdt-day { font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--accent-orange); display: block; }
+    .prog-day-tab .pdt-title { font-size: 12px; font-weight: 700; color: var(--text-primary); margin-top: 2px; display: block; }
+
+    .prog-split {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start;
+    }
+    @media (max-width: 860px) { .prog-split { grid-template-columns: 1fr; } }
+
     .prog-day-group {
       background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px;
     }
     .prog-day-header {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
     }
     .prog-day-badge {
       font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: var(--accent-orange);
@@ -303,7 +317,7 @@
     .prog-ex-list { display: flex; flex-direction: column; gap: 6px; }
     .prog-ex-btn {
       width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+      padding: 9px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border);
       background: var(--bg-input); color: var(--text-primary); font-size: 13px; font-weight: 600;
       text-align: left; cursor: pointer; transition: all 0.15s ease;
     }
@@ -316,9 +330,12 @@
       font-size: 11px; font-weight: 700; color: var(--accent-lime); white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
+    .prog-editor-panel {
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px;
+    }
     .prog-selected-banner {
       background: var(--bg-input); border: 1px solid var(--border-strong); border-left: 4px solid var(--accent-orange);
-      border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 12px;
+      border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 10px;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
       font-size: 13px;
     }
@@ -661,18 +678,23 @@
         <div class="card-header">
           <div>
             <div class="card-title">🏋️ Progreso en Pesos de Trabajo &amp; Reps</div>
-            <div class="card-subtitle">Toca cualquier ejercicio de tu rutina para ver su gráfica o registrar una nueva marca</div>
+            <div class="card-subtitle">Elige un día para ver su rutina completa y registra tus marcas al instante</div>
           </div>
         </div>
-        <div id="prog-ex-picker" class="prog-days-grid"></div>
-        <div id="prog-selected-banner" class="prog-selected-banner"></div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-          <input type="number" step="0.5" min="0" id="prog-ex-weight" class="input-inline" style="width:110px;" placeholder="Peso kg" />
-          <input type="number" step="1" min="1" id="prog-ex-reps" class="input-inline" style="width:110px;" placeholder="Máx Reps" />
-          <button class="btn btn-lime btn-sm" onclick="quickLogExerciseFromProgress()">+ Guardar Marca</button>
+        <div id="prog-day-tabs" class="prog-day-tabs"></div>
+        <div class="prog-split">
+          <div id="prog-ex-picker"></div>
+          <div class="prog-editor-panel">
+            <div id="prog-selected-banner" class="prog-selected-banner"></div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+              <input type="number" step="0.5" min="0" id="prog-ex-weight" class="input-inline" style="width:105px;" placeholder="Peso kg" />
+              <input type="number" step="1" min="1" id="prog-ex-reps" class="input-inline" style="width:105px;" placeholder="Máx Reps" />
+              <button class="btn btn-lime btn-sm" onclick="quickLogExerciseFromProgress()">+ Guardar Marca</button>
+            </div>
+            <div class="chart-box" id="ex-chart-box"></div>
+            <div class="history-pills" id="ex-history-pills"></div>
+          </div>
         </div>
-        <div class="chart-box" id="ex-chart-box"></div>
-        <div class="history-pills" id="ex-history-pills"></div>
       </div>
 
       <div class="card mb-16">
@@ -1744,15 +1766,37 @@
       renderAll();
     }
 
+    function getSelectedProgDayId() {
+      if (state.selectedProgDayId && WORKOUT_PLAN.some(w => w.id === state.selectedProgDayId)) {
+        return state.selectedProgDayId;
+      }
+      const exId = state.selectedProgExId || WORKOUT_PLAN[0].exercises[0].id;
+      const foundDay = WORKOUT_PLAN.find(w => w.exercises.some(e => e.id === exId));
+      return foundDay ? foundDay.id : WORKOUT_PLAN[0].id;
+    }
+
     function renderExerciseSelect() {
+      const tabsEl = document.getElementById('prog-day-tabs');
       const picker = document.getElementById('prog-ex-picker');
-      if (!picker) return;
-      const selectedId = state.selectedProgExId || WORKOUT_PLAN[0].exercises[0].id;
-      picker.innerHTML = WORKOUT_PLAN.map(w => `
+      if (!picker || !tabsEl) return;
+
+      const activeDayId = getSelectedProgDayId();
+      state.selectedProgDayId = activeDayId;
+      const w = WORKOUT_PLAN.find(d => d.id === activeDayId) || WORKOUT_PLAN[0];
+
+      tabsEl.innerHTML = WORKOUT_PLAN.map(day => `
+        <button type="button" class="prog-day-tab ${day.id === activeDayId ? 'active' : ''}" onclick="selectProgDay('${day.id}')">
+          <span class="pdt-day">${day.dayLabel}</span>
+          <span class="pdt-title">${day.title}</span>
+        </button>
+      `).join('');
+
+      const selectedId = state.selectedProgExId || w.exercises[0].id;
+      picker.innerHTML = `
         <div class="prog-day-group">
           <div class="prog-day-header">
-            <span class="prog-day-badge">${w.dayLabel}</span>
-            <span class="prog-day-title">${w.title}</span>
+            <span class="prog-day-badge">${w.dayLabel} · Rutina completa</span>
+            <span class="prog-day-title">${w.exercises.length} ejercicios</span>
           </div>
           <div class="prog-ex-list">
             ${w.exercises.map(ex => {
@@ -1770,7 +1814,18 @@
             }).join('')}
           </div>
         </div>
-      `).join('');
+      `;
+    }
+
+    function selectProgDay(dayId) {
+      state.selectedProgDayId = dayId;
+      const w = WORKOUT_PLAN.find(d => d.id === dayId) || WORKOUT_PLAN[0];
+      if (!w.exercises.some(e => e.id === state.selectedProgExId)) {
+        state.selectedProgExId = w.exercises[0].id;
+      }
+      saveState();
+      renderExerciseSelect();
+      renderExerciseChart();
     }
 
     function selectProgExercise(exId) {
