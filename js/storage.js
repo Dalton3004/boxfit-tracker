@@ -1,0 +1,617 @@
+'use strict';
+
+window.BoxfitStorage = (() => {
+  const {
+    DAYS, WORKOUT_PLAN, DEFAULT_MEALS, TFCC_DEFAULTS,
+    todayISO, getWeekDatesISO, getISOWeekKey, uid
+  } = window.BoxfitData;
+
+  const SCHEMA_VERSION = 4;
+  const STORAGE_KEY = 'boxfit_tfcc_tracker_v4';
+  const LEGACY_KEYS = ['boxfit_tfcc_tracker_v3', 'boxfit_tfcc_tracker_v2', 'boxfit_tfcc_tracker_v1'];
+  const IDB_NAME = 'boxfit_tracker_db';
+  const IDB_VERSION = 1;
+  const PHOTO_STORE = 'physique_photos';
+
+  let photoCache = [];
+  let idbAvailable = typeof indexedDB !== 'undefined';
+
+  function openIDB() {
+    return new Promise((resolve, reject) => {
+      if (!idbAvailable) return reject(new Error('IndexedDB no disponible'));
+      const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+      req.onupgradeneeded = (ev) => {
+        const db = ev.target.result;
+        if (!db.objectStoreNames.contains(PHOTO_STORE)) {
+          const store = db.createObjectStore(PHOTO_STORE, { keyPath: 'id' });
+          store.createIndex('date', 'date', { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('Error abriendo IndexedDB'));
+    });
+  }
+
+  async function idbGetAllPhotos() {
+    try {
+      const db = await openIDB();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(PHOTO_STORE, 'readonly');
+        const store = tx.objectStore(PHOTO_STORE);
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const list = Array.isArray(req.result) ? req.result : [];
+          list.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
+          resolve(list);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async function idbPutPhoto(photoObj) {
+    try {
+      const db = await openIDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(PHOTO_STORE, 'readwrite');
+        tx.objectStore(PHOTO_STORE).put(photoObj);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function idbDeletePhoto(id) {
+    try {
+      const db = await openIDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(PHOTO_STORE, 'readwrite');
+        tx.objectStore(PHOTO_STORE).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function idbClearPhotos() {
+    try {
+      const db = await openIDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(PHOTO_STORE, 'readwrite');
+        tx.objectStore(PHOTO_STORE).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function createDefaultState() {
+    const weights = {};
+    const maxReps = {};
+    const exerciseHistory = {};
+    const exerciseNotes = {};
+
+    WORKOUT_PLAN.forEach(day => {
+      day.exercises.forEach(ex => {
+        weights[ex.id] = ex.defaultWeight;
+        maxReps[ex.id] = ex.defaultReps;
+        exerciseHistory[ex.id] = [];
+        exerciseNotes[ex.id] = '';
+      });
+    });
+
+    const customMeals = {};
+    DAYS.forEach(d => {
+      customMeals[d.id] = {
+        desayuno: { ...DEFAULT_MEALS[d.id].desayuno },
+        post_entreno: { ...DEFAULT_MEALS[d.id].post_entreno }
+      };
+    });
+
+    const now = new Date();
+    const today = todayISO();
+
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      selectedDate: today,
+      selectedWorkoutId: 'd1',
+      selectedProgDayId: 'd1',
+      selectedProgExId: 'd1_e1',
+      calYear: now.getFullYear(),
+      calMonth: now.getMonth(),
+      calSelectedDate: today,
+      calFilter: 'all',
+      stepsGoal: 9000,
+      dailyLogs: {},
+      workoutSessions: {},
+      weights,
+      maxReps,
+      exerciseHistory,
+      exerciseNotes,
+      bodyweightLogs: [],
+      customMeals,
+      cheatLimit: 2,
+      cheatMeals: [],
+      tfccConfig: { ...TFCC_DEFAULTS },
+      meta: {
+        createdAt: Date.now(),
+        migratedFrom: null,
+        lastBackupAt: null
+      }
+    };
+  }
+
+  function ensureDailyLog(state, isoDate) {
+    if (!state.dailyLogs[isoDate]) {
+      state.dailyLogs[isoDate] = {
+        steps: 0,
+        meals: { desayuno: false, post_entreno: false },
+        note: '',
+        workoutsCompleted: []
+      };
+    }
+    const log = state.dailyLogs[isoDate];
+    if (!log.meals) log.meals = { desayuno: false, post_entreno: false };
+    if (!Array.isArray(log.workoutsCompleted)) log.workoutsCompleted = [];
+    if (typeof log.steps !== 'number' || isNaN(log.steps)) log.steps = 0;
+    if (typeof log.note !== 'string') log.note = '';
+    return log;
+  }
+
+  function computeEpley1RM(weight, reps) {
+    if (!weight || weight <= 0 || !reps || reps <= 0) return 0;
+    if (reps === 1) return Math.round(weight * 10) / 10;
+    return Math.round(weight * (1 + reps / 30) * 10) / 10;
+  }
+
+  function sanitizeMealObj(obj, fallback) {
+    const base = fallback || { dish: 'Plato personalizado', macros: '', kcal: 450, protein: 30, carbs: 50, fats: 12 };
+    if (!obj || typeof obj !== 'object') return { ...base };
+    const kcal = Number.isFinite(Number(obj.kcal)) ? Number(obj.kcal) : base.kcal;
+    const protein = Number.isFinite(Number(obj.protein)) ? Number(obj.protein) : base.protein;
+    const carbs = Number.isFinite(Number(obj.carbs)) ? Number(obj.carbs) : base.carbs;
+    const fats = Number.isFinite(Number(obj.fats)) ? Number(obj.fats) : base.fats;
+    return {
+      dish: typeof obj.dish === 'string' && obj.dish.trim() ? obj.dish.trim() : base.dish,
+      macros: typeof obj.macros === 'string' && obj.macros.trim() ? obj.macros.trim() : `~${protein}g P · ${kcal} kcal`,
+      kcal,
+      protein,
+      carbs,
+      fats
+    };
+  }
+
+  function validateAndNormalizeState(rawObj) {
+    const def = createDefaultState();
+    if (!rawObj || typeof rawObj !== 'object') return def;
+
+    const state = {
+      ...def,
+      selectedDate: /^\d{4}-\d{2}-\d{2}$/.test(rawObj.selectedDate) ? rawObj.selectedDate : todayISO(),
+      selectedWorkoutId: WORKOUT_PLAN.some(w => w.id === rawObj.selectedWorkoutId) ? rawObj.selectedWorkoutId : 'd1',
+      selectedProgDayId: WORKOUT_PLAN.some(w => w.id === rawObj.selectedProgDayId) ? rawObj.selectedProgDayId : 'd1',
+      selectedProgExId: typeof rawObj.selectedProgExId === 'string' ? rawObj.selectedProgExId : 'd1_e1',
+      calYear: Number.isInteger(rawObj.calYear) ? rawObj.calYear : def.calYear,
+      calMonth: Number.isInteger(rawObj.calMonth) && rawObj.calMonth >= 0 && rawObj.calMonth <= 11 ? rawObj.calMonth : def.calMonth,
+      calSelectedDate: /^\d{4}-\d{2}-\d{2}$/.test(rawObj.calSelectedDate) ? rawObj.calSelectedDate : todayISO(),
+      calFilter: typeof rawObj.calFilter === 'string' ? rawObj.calFilter : 'all',
+      stepsGoal: Math.max(1000, parseInt(rawObj.stepsGoal, 10) || 9000),
+      cheatLimit: Math.max(1, Math.min(7, parseInt(rawObj.cheatLimit, 10) || 2)),
+      tfccConfig: { ...TFCC_DEFAULTS, ...(rawObj.tfccConfig || {}) },
+      meta: { ...def.meta, ...(rawObj.meta || {}) }
+    };
+
+    if (rawObj.weights && typeof rawObj.weights === 'object') {
+      Object.keys(def.weights).forEach(exId => {
+        const v = parseFloat(rawObj.weights[exId]);
+        if (!isNaN(v) && v >= 0) state.weights[exId] = v;
+      });
+    }
+
+    if (rawObj.maxReps && typeof rawObj.maxReps === 'object') {
+      Object.keys(def.maxReps).forEach(exId => {
+        const v = parseInt(rawObj.maxReps[exId], 10);
+        if (!isNaN(v) && v >= 1) state.maxReps[exId] = v;
+      });
+    }
+
+    if (rawObj.exerciseNotes && typeof rawObj.exerciseNotes === 'object') {
+      Object.keys(def.exerciseNotes).forEach(exId => {
+        if (typeof rawObj.exerciseNotes[exId] === 'string') {
+          state.exerciseNotes[exId] = rawObj.exerciseNotes[exId];
+        }
+      });
+    }
+
+    if (rawObj.exerciseHistory && typeof rawObj.exerciseHistory === 'object') {
+      Object.keys(def.exerciseHistory).forEach(exId => {
+        const list = rawObj.exerciseHistory[exId];
+        if (Array.isArray(list)) {
+          state.exerciseHistory[exId] = list
+            .filter(item => item && /^\d{4}-\d{2}-\d{2}$/.test(item.date))
+            .map(item => {
+              const weight = Math.max(0, parseFloat(item.weight) || 0);
+              const reps = Math.max(1, parseInt(item.reps, 10) || 1);
+              return {
+                id: item.id || uid('exlog'),
+                date: item.date,
+                weight,
+                reps,
+                volume: typeof item.volume === 'number' ? item.volume : weight * reps,
+                estimated1RM: computeEpley1RM(weight, reps)
+              };
+            })
+            .sort((a, b) => a.date.localeCompare(b.date));
+        }
+      });
+    }
+
+    if (Array.isArray(rawObj.bodyweightLogs)) {
+      state.bodyweightLogs = rawObj.bodyweightLogs
+        .filter(b => b && /^\d{4}-\d{2}-\d{2}$/.test(b.date) && parseFloat(b.weight) > 0)
+        .map(b => ({
+          id: b.id || uid('bw'),
+          date: b.date,
+          weight: Math.round(parseFloat(b.weight) * 10) / 10
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    if (Array.isArray(rawObj.cheatMeals)) {
+      state.cheatMeals = rawObj.cheatMeals
+        .filter(c => c && /^\d{4}-\d{2}-\d{2}$/.test(c.date))
+        .map(c => ({
+          id: c.id || uid('cheat'),
+          date: c.date,
+          weekKey: c.weekKey || getISOWeekKey(c.date),
+          dayLabel: c.dayLabel || c.day || '',
+          note: typeof c.note === 'string' ? c.note : '',
+          ts: c.ts || Date.now()
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts);
+    }
+
+    DAYS.forEach(d => {
+      state.customMeals[d.id] = {
+        desayuno: sanitizeMealObj(rawObj.customMeals?.[d.id]?.desayuno, DEFAULT_MEALS[d.id].desayuno),
+        post_entreno: sanitizeMealObj(rawObj.customMeals?.[d.id]?.post_entreno, DEFAULT_MEALS[d.id].post_entreno)
+      };
+    });
+
+    if (rawObj.dailyLogs && typeof rawObj.dailyLogs === 'object') {
+      Object.entries(rawObj.dailyLogs).forEach(([iso, log]) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !log || typeof log !== 'object') return;
+        state.dailyLogs[iso] = {
+          steps: Math.max(0, parseInt(log.steps, 10) || 0),
+          meals: {
+            desayuno: !!(log.meals?.desayuno),
+            post_entreno: !!(log.meals?.post_entreno)
+          },
+          note: typeof log.note === 'string' ? log.note : '',
+          workoutsCompleted: Array.isArray(log.workoutsCompleted) ? log.workoutsCompleted : []
+        };
+      });
+    }
+
+    if (rawObj.workoutSessions && typeof rawObj.workoutSessions === 'object') {
+      Object.entries(rawObj.workoutSessions).forEach(([key, sess]) => {
+        if (!sess || typeof sess !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(sess.date)) return;
+        state.workoutSessions[key] = sess;
+      });
+    }
+
+    return state;
+  }
+
+  function migrateFromLegacy(legacyRaw, legacyKey) {
+    // 1. Backup raw legacy payload before touching anything
+    try {
+      const backupKey = `boxfit_tfcc_backup_pre_v4_${Date.now()}`;
+      if (!localStorage.getItem('boxfit_tfcc_backup_done')) {
+        localStorage.setItem(backupKey, legacyRaw);
+        localStorage.setItem('boxfit_tfcc_backup_done', backupKey);
+      }
+    } catch {
+      // Continue even if storage is tight; never wipe legacy key
+    }
+
+    const parsed = JSON.parse(legacyRaw);
+    const state = createDefaultState();
+    state.meta.migratedFrom = legacyKey;
+
+    if (parsed.selectedWorkoutId && WORKOUT_PLAN.some(w => w.id === parsed.selectedWorkoutId)) {
+      state.selectedWorkoutId = parsed.selectedWorkoutId;
+    }
+    if (parsed.selectedProgExId) state.selectedProgExId = parsed.selectedProgExId;
+    if (parsed.stepsGoal) state.stepsGoal = parseInt(parsed.stepsGoal, 10) || 9000;
+    if (parsed.cheatLimit) state.cheatLimit = parseInt(parsed.cheatLimit, 10) || 2;
+
+    if (parsed.weights) Object.assign(state.weights, parsed.weights);
+    if (parsed.maxReps) Object.assign(state.maxReps, parsed.maxReps);
+
+    if (parsed.exerciseHistory && typeof parsed.exerciseHistory === 'object') {
+      Object.entries(parsed.exerciseHistory).forEach(([exId, arr]) => {
+        if (!Array.isArray(arr)) return;
+        state.exerciseHistory[exId] = arr
+          .filter(it => it && /^\d{4}-\d{2}-\d{2}$/.test(it.date))
+          .map(it => ({
+            id: uid('exlog'),
+            date: it.date,
+            weight: parseFloat(it.weight) || 0,
+            reps: parseInt(it.reps, 10) || 1,
+            volume: (parseFloat(it.weight) || 0) * (parseInt(it.reps, 10) || 1),
+            estimated1RM: computeEpley1RM(parseFloat(it.weight) || 0, parseInt(it.reps, 10) || 1)
+          }));
+      });
+    }
+
+    if (Array.isArray(parsed.bodyweightLogs)) {
+      state.bodyweightLogs = parsed.bodyweightLogs
+        .filter(b => b && /^\d{4}-\d{2}-\d{2}$/.test(b.date))
+        .map(b => ({ id: uid('bw'), date: b.date, weight: parseFloat(b.weight) }));
+    }
+
+    if (Array.isArray(parsed.cheatMeals)) {
+      state.cheatMeals = parsed.cheatMeals
+        .filter(c => c && /^\d{4}-\d{2}-\d{2}$/.test(c.date))
+        .map(c => ({
+          id: uid('cheat'),
+          date: c.date,
+          weekKey: getISOWeekKey(c.date),
+          dayLabel: c.day || '',
+          note: '',
+          ts: c.ts || Date.now()
+        }));
+    }
+
+    DAYS.forEach(d => {
+      if (parsed.customMeals?.[d.id]) {
+        state.customMeals[d.id] = {
+          desayuno: sanitizeMealObj(parsed.customMeals[d.id].desayuno, DEFAULT_MEALS[d.id].desayuno),
+          post_entreno: sanitizeMealObj(parsed.customMeals[d.id].post_entreno, DEFAULT_MEALS[d.id].post_entreno)
+        };
+      }
+    });
+
+    // Migrate weekday-keyed steps & mealsDone to current week's real YYYY-MM-DD dates
+    const weekDates = getWeekDatesISO(todayISO());
+    weekDates.forEach(wd => {
+      const stepsVal = parsed.steps?.[wd.id] || 0;
+      const mDone = parsed.mealsDone?.[wd.id] || { desayuno: false, post_entreno: false };
+      if (stepsVal > 0 || mDone.desayuno || mDone.post_entreno) {
+        const log = ensureDailyLog(state, wd.iso);
+        log.steps = Math.max(log.steps, stepsVal);
+        log.meals.desayuno = !!mDone.desayuno;
+        log.meals.post_entreno = !!mDone.post_entreno;
+      }
+    });
+
+    // Migrate historical calendarLog[isoDate]
+    if (parsed.calendarLog && typeof parsed.calendarLog === 'object') {
+      Object.entries(parsed.calendarLog).forEach(([iso, cal]) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !cal) return;
+        const log = ensureDailyLog(state, iso);
+        if (typeof cal.steps === 'number' && cal.steps > log.steps) {
+          log.steps = cal.steps;
+        }
+        if (typeof cal.mealsDone === 'number' && cal.mealsDone > 0 && !log.meals.desayuno && !log.meals.post_entreno) {
+          if (cal.mealsDone >= 1) log.meals.desayuno = true;
+          if (cal.mealsDone >= 2) log.meals.post_entreno = true;
+        }
+        if (Array.isArray(cal.workouts)) {
+          cal.workouts.forEach(lbl => {
+            if (!log.workoutsCompleted.includes(lbl)) log.workoutsCompleted.push(lbl);
+          });
+        }
+      });
+    }
+
+    // Migrate completedSets into today's workout session if any sets are marked done
+    if (parsed.completedSets && typeof parsed.completedSets === 'object') {
+      const today = todayISO();
+      WORKOUT_PLAN.forEach(w => {
+        const hasDone = w.exercises.some(ex => Array.isArray(parsed.completedSets[ex.id]) && parsed.completedSets[ex.id].some(Boolean));
+        if (hasDone) {
+          const sessKey = `${today}__${w.id}`;
+          const setsMap = {};
+          let totalSets = 0, completedSets = 0, totalVolume = 0;
+          w.exercises.forEach(ex => {
+            const arr = parsed.completedSets[ex.id] || Array(ex.sets).fill(false);
+            const wt = state.weights[ex.id] ?? ex.defaultWeight;
+            const rp = state.maxReps[ex.id] ?? ex.defaultReps;
+            setsMap[ex.id] = Array.from({ length: ex.sets }, (_, i) => {
+              const done = !!arr[i];
+              totalSets++;
+              if (done) {
+                completedSets++;
+                totalVolume += wt * rp;
+              }
+              return { done, weight: wt, reps: rp };
+            });
+          });
+          state.workoutSessions[sessKey] = {
+            id: uid('sess'),
+            date: today,
+            workoutId: w.id,
+            dayLabel: w.dayLabel,
+            title: w.title,
+            startedAt: Date.now(),
+            updatedAt: Date.now(),
+            durationSec: 0,
+            sets: setsMap,
+            notes: {},
+            totalVolume,
+            completedSets,
+            totalSets
+          };
+        }
+      });
+    }
+
+    // Queue legacy photos for IndexedDB migration
+    if (Array.isArray(parsed.physiquePhotos) && parsed.physiquePhotos.length) {
+      photoCache = parsed.physiquePhotos
+        .filter(p => p && p.dataUrl)
+        .map(p => ({
+          id: p.id || uid('ph'),
+          date: p.date || todayISO(),
+          note: p.note || 'Registro de cambio físico',
+          dataUrl: p.dataUrl,
+          createdAt: p.createdAt || Date.now()
+        }));
+    }
+
+    return validateAndNormalizeState(state);
+  }
+
+  function loadStateSync() {
+    try {
+      const rawV4 = localStorage.getItem(STORAGE_KEY);
+      if (rawV4) {
+        return validateAndNormalizeState(JSON.parse(rawV4));
+      }
+      for (const k of LEGACY_KEYS) {
+        const legacyRaw = localStorage.getItem(k);
+        if (legacyRaw) {
+          const migrated = migrateFromLegacy(legacyRaw, k);
+          saveState(migrated);
+          return migrated;
+        }
+      }
+      return createDefaultState();
+    } catch (e) {
+      console.error('Error cargando estado:', e);
+      return createDefaultState();
+    }
+  }
+
+  async function initPhotos() {
+    const idbPhotos = await idbGetAllPhotos();
+    if (idbPhotos !== null) {
+      // If we have queued photos from legacy migration, persist them to IDB
+      if (photoCache.length > 0) {
+        const existingIds = new Set(idbPhotos.map(p => p.id));
+        for (const p of photoCache) {
+          if (!existingIds.has(p.id)) {
+            await idbPutPhoto(p);
+          }
+        }
+        const refreshed = await idbGetAllPhotos();
+        photoCache = refreshed || photoCache;
+      } else {
+        photoCache = idbPhotos;
+      }
+    }
+    return photoCache;
+  }
+
+  function getPhotos() {
+    return photoCache;
+  }
+
+  async function addPhoto(photoObj) {
+    const item = {
+      id: photoObj.id || uid('ph'),
+      date: photoObj.date || todayISO(),
+      note: photoObj.note || 'Registro de cambio físico',
+      dataUrl: photoObj.dataUrl,
+      createdAt: photoObj.createdAt || Date.now()
+    };
+    photoCache.unshift(item);
+    await idbPutPhoto(item);
+    return item;
+  }
+
+  async function removePhoto(id) {
+    photoCache = photoCache.filter(p => p.id !== id);
+    await idbDeletePhoto(id);
+  }
+
+  function saveState(state) {
+    try {
+      state.schemaVersion = SCHEMA_VERSION;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return true;
+    } catch (e) {
+      console.error('Error guardando estado:', e);
+      return false;
+    }
+  }
+
+  async function exportAllData(state) {
+    const photos = await initPhotos();
+    return {
+      app: 'BOXFIT TRACKER',
+      schemaVersion: SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      state,
+      photos
+    };
+  }
+
+  async function importBackupObject(obj) {
+    if (!obj || typeof obj !== 'object') {
+      throw new Error('El archivo no es un JSON válido.');
+    }
+    if (!obj.state || typeof obj.state !== 'object') {
+      throw new Error('Estructura inválida: falta el objeto "state".');
+    }
+    const normalized = validateAndNormalizeState(obj.state);
+    // Create safety backup of current v4 before overwriting
+    const cur = localStorage.getItem(STORAGE_KEY);
+    if (cur) {
+      try {
+        localStorage.setItem(`boxfit_tfcc_backup_import_${Date.now()}`, cur);
+      } catch {}
+    }
+    saveState(normalized);
+
+    if (Array.isArray(obj.photos)) {
+      await idbClearPhotos();
+      photoCache = [];
+      for (const p of obj.photos) {
+        if (p && p.dataUrl) {
+          await addPhoto(p);
+        }
+      }
+    }
+    return normalized;
+  }
+
+  async function wipeAllStorage() {
+    localStorage.removeItem(STORAGE_KEY);
+    await idbClearPhotos();
+    photoCache = [];
+    const fresh = createDefaultState();
+    saveState(fresh);
+    return fresh;
+  }
+
+  return {
+    SCHEMA_VERSION,
+    STORAGE_KEY,
+    createDefaultState,
+    ensureDailyLog,
+    computeEpley1RM,
+    loadStateSync,
+    saveState,
+    initPhotos,
+    getPhotos,
+    addPhoto,
+    removePhoto,
+    exportAllData,
+    importBackupObject,
+    wipeAllStorage
+  };
+})();
